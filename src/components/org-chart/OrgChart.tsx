@@ -16,13 +16,13 @@ import {
   Mail,
   Phone,
   MapPin,
-  Sparkles,
   Info,
   X,
   Share2,
   Settings,
   Grid,
   Download,
+  Camera,
   Check,
   RefreshCw,
   HelpCircle,
@@ -72,6 +72,48 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   const [zoomState, setZoomState] = useState({ translateX: 300, translateY: 60, scale: 0.85 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [isExportingPNG, setIsExportingPNG] = useState(false);
+
+  // Background and sidebar layout state
+  const [backgroundOption, setBackgroundOption] = useState<'default' | 'white' | 'black'>('default');
+  const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(false);
+
+  // Dynamic background styling helpers for the canvas
+  const getSvgBackgroundClass = () => {
+    switch (backgroundOption) {
+      case 'white':
+        return 'bg-white';
+      case 'black':
+        return 'bg-black';
+      case 'default':
+      default:
+        return 'bg-slate-50 dark:bg-slate-950/70';
+    }
+  };
+
+  const getGridColor = () => {
+    switch (backgroundOption) {
+      case 'white':
+        return '#cbd5e1'; // slate-300
+      case 'black':
+        return '#334155'; // slate-700
+      case 'default':
+      default:
+        return '#6366f1'; // original indigo grid
+    }
+  };
+
+  const getGridOpacityClass = () => {
+    switch (backgroundOption) {
+      case 'white':
+        return 'opacity-60';
+      case 'black':
+        return 'opacity-40';
+      case 'default':
+      default:
+        return 'opacity-20 dark:opacity-40';
+    }
+  };
 
   // Container sizing ref
   const containerRef = useRef<HTMLDivElement>(null);
@@ -288,9 +330,13 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     const mouseX = e.clientX - rect.left;
     const mouseY = e.clientY - rect.top;
 
-    // Use a precise, predictable 10% zoom step per wheel action.
-    const zoomFactor = 1.10;
-    const factor = e.deltaY < 0 ? zoomFactor : 1 / zoomFactor;
+    // A standard mechanical wheel tick has a deltaY of +/- 100 or 120.
+    // We normalize deltaY to represent ticks (fractions for smooth trackpads, integers for wheels)
+    const ticks = e.deltaY / 100;
+    
+    // Zoom exactly 10% (1.10x or 1/1.10x) per complete standard mechanical wheel tick
+    const tickPower = -ticks;
+    const factor = Math.pow(1.10, tickPower);
     const newScale = Math.max(0.15, Math.min(3, zoomState.scale * factor));
 
     const dx = mouseX - zoomState.translateX;
@@ -382,6 +428,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     setSearchFocused(false);
     expandAncestorsOfNode(node.id);
     setSelectedNodeId(node.id);
+    setIsRightSidebarCollapsed(false);
 
     // Short delay to allow browser to calculate newly expanded tree structure layout coords
     setTimeout(() => {
@@ -488,10 +535,260 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     URL.revokeObjectURL(url);
   };
 
+  // Helper to generate a downloadable high-resolution PNG of the current view
+  const handleExportPNG = async () => {
+    const svgElement = document.getElementById('org-chart-svg') as unknown as SVGSVGElement | null;
+    if (!svgElement) return;
+
+    setIsExportingPNG(true);
+
+    try {
+      // Get exact viewport client dimensions of the svg container
+      const width = svgElement.clientWidth || 1200;
+      const height = svgElement.clientHeight || 800;
+
+      // Scale multiplier (3x for ultra-sharp high-resolution rendering)
+      const scale = 3;
+
+      // Clone the SVG so we don't mess up the live, active DOM node
+      const clonedSvg = svgElement.cloneNode(true) as SVGSVGElement;
+      clonedSvg.setAttribute('width', (width * scale).toString());
+      clonedSvg.setAttribute('height', (height * scale).toString());
+      clonedSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+
+      // Ensure inline styles for all document stylesheets are added so Tailwind works beautifully
+      const styleElement = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      let styles = '';
+      try {
+        for (let i = 0; i < document.styleSheets.length; i++) {
+          const sheet = document.styleSheets[i];
+          try {
+            for (let j = 0; j < sheet.cssRules.length; j++) {
+              styles += sheet.cssRules[j].cssText + '\n';
+            }
+          } catch (e) {
+            // Safe fallback for cross-origin styles
+          }
+        }
+      } catch (e) {
+        // Safe fallback
+      }
+      styleElement.textContent = styles;
+      clonedSvg.insertBefore(styleElement, clonedSvg.firstChild);
+
+      // Inline any remote Unsplash images to base64 Data URLs so the browser won't refuse to render them in Canvas!
+      const imgElements = clonedSvg.querySelectorAll('img');
+      const inlinePromises = Array.from(imgElements).map(async (img) => {
+        const src = img.getAttribute('src');
+        if (src && src.startsWith('http')) {
+          try {
+            const response = await fetch(src, { mode: 'cors' });
+            const blob = await response.blob();
+            await new Promise<void>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => {
+                img.setAttribute('src', reader.result as string);
+                resolve();
+              };
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+          } catch (err) {
+            console.warn('Failed to inline avatar image for export:', src, err);
+          }
+        }
+      });
+
+      // Wait for all image conversions to finish
+      await Promise.all(inlinePromises);
+
+      // Serialize the fully inlined SVG
+      const svgString = new XMLSerializer().serializeToString(clonedSvg);
+      const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => {
+          // Create the canvas at 3x scale resolution
+          const canvas = document.createElement('canvas');
+          canvas.width = width * scale;
+          canvas.height = height * scale;
+          const ctx = canvas.getContext('2d');
+          
+          if (ctx) {
+            // Apply background color to canvas (light or dark mode / custom background option)
+            let canvasBg = '#f8fafc'; // Default light slate-50
+            if (backgroundOption === 'white') {
+              canvasBg = '#ffffff';
+            } else if (backgroundOption === 'black') {
+              canvasBg = '#000000';
+            } else {
+              const isDark = document.documentElement.classList.contains('dark');
+              canvasBg = isDark ? '#020617' : '#f8fafc'; // slate-950 or slate-50
+            }
+            ctx.fillStyle = canvasBg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw our SVG image onto canvas
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            try {
+              const pngUrl = canvas.toDataURL('image/png');
+              const link = document.createElement('a');
+              link.href = pngUrl;
+              link.download = `novasphere-org-chart-${config.layout}-${config.nodeShape}.png`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          } else {
+            reject(new Error('Failed to get 2D context'));
+          }
+        };
+
+        img.onerror = (e) => reject(new Error('Image failed to load: ' + e));
+        img.src = url;
+      });
+
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('High-resolution PNG export failed:', error);
+      alert('Could not export PNG because of security restrictions or cross-origin images.');
+    } finally {
+      setIsExportingPNG(false);
+    }
+  };
+
   return (
     <div className="w-full h-full flex flex-col lg:flex-row bg-slate-50 dark:bg-slate-950 overflow-hidden relative" id="org-chart-main">
       
-      {/* 1. Main Interaction Screen */}
+      {/* 1. Left Sidebar: Library Customizer */}
+      <div className="w-full lg:w-[300px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-sm z-10 no-scrollbar">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 mb-3">
+            <Settings className="w-4 h-4 text-indigo-500" />
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+              Library Customizer
+            </h3>
+          </div>
+
+          <div className="space-y-4">
+            {/* Shape Customizer */}
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                Node Shape
+              </label>
+              <select
+                value={config.nodeShape}
+                onChange={(e) => setConfig((prev) => ({ ...prev, nodeShape: e.target.value as NodeShape }))}
+                className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-indigo-500"
+              >
+                <option value="card">Modern Card</option>
+                <option value="capsule">Pill Capsule</option>
+                <option value="hexagon">Futuristic Hex</option>
+                <option value="circle">Full Circle</option>
+                <option value="minimal">Minimalist Border</option>
+              </select>
+            </div>
+
+            {/* Link Customizer */}
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                Connector Lines
+              </label>
+              <select
+                value={config.linkType}
+                onChange={(e) => setConfig((prev) => ({ ...prev, linkType: e.target.value as LinkType }))}
+                className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-indigo-500"
+              >
+                <option value="bezier">Cubic Bezier</option>
+                <option value="step">Orthogonal Step</option>
+                <option value="straight">Direct Diagonal</option>
+              </select>
+            </div>
+
+            {/* Spatials adjust sliders (advanced) */}
+            <div className="space-y-3.5 pt-1">
+              <div className="space-y-1">
+                <div className="flex justify-between text-[10px] text-slate-500">
+                  <span className="font-semibold">Vertical Separation</span>
+                  <span>{config.verticalSpacing}px</span>
+                </div>
+                <input
+                  type="range"
+                  min="50"
+                  max="150"
+                  value={config.verticalSpacing}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, verticalSpacing: Number(e.target.value) }))}
+                  className="w-full accent-indigo-500 h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[10px] text-slate-500">
+                  <span className="font-semibold">Horizontal Separation</span>
+                  <span>{config.horizontalSpacing}px</span>
+                </div>
+                <input
+                  type="range"
+                  min="10"
+                  max="120"
+                  value={config.horizontalSpacing}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, horizontalSpacing: Number(e.target.value) }))}
+                  className="w-full accent-indigo-500 h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Canvas Background customizer */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                Canvas Background
+              </label>
+              <div className="grid grid-cols-3 gap-1 bg-slate-50 dark:bg-slate-800/40 p-1 rounded-xl border border-slate-150 dark:border-slate-800">
+                <button
+                  onClick={() => setBackgroundOption('default')}
+                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
+                    backgroundOption === 'default'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Default
+                </button>
+                <button
+                  onClick={() => setBackgroundOption('white')}
+                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
+                    backgroundOption === 'white'
+                      ? 'bg-white dark:bg-slate-850 shadow-sm text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-slate-700'
+                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  }`}
+                >
+                  White
+                </button>
+                <button
+                  onClick={() => setBackgroundOption('black')}
+                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
+                    backgroundOption === 'black'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-indigo-600 dark:text-indigo-400'
+                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Black
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Main Interaction Screen */}
       <div className="flex-1 flex flex-col relative h-[60vh] lg:h-full overflow-hidden select-none" ref={containerRef}>
         
         {/* Navigation / Floating Controls Over Canvas */}
@@ -576,6 +873,17 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
             >
               Collapse All
             </button>
+
+            <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1" />
+
+            <button
+              onClick={() => setIsRightSidebarCollapsed(!isRightSidebarCollapsed)}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-850"
+              title="Toggle Right Sidebar"
+            >
+              <User className="w-3.5 h-3.5 text-indigo-500" />
+              {isRightSidebarCollapsed ? 'Show Details' : 'Hide Details'}
+            </button>
           </div>
         </div>
 
@@ -618,12 +926,30 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
             <Download className="w-3.5 h-3.5" />
             Export SVG
           </button>
+          <button
+            onClick={handleExportPNG}
+            disabled={isExportingPNG}
+            className="bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            title="Export high-resolution PNG image of current view"
+          >
+            {isExportingPNG ? (
+              <>
+                <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                Exporting...
+              </>
+            ) : (
+              <>
+                <Camera className="w-3.5 h-3.5 text-indigo-500" />
+                Export PNG
+              </>
+            )}
+          </button>
         </div>
 
         {/* -------------------- SVG CANVAS -------------------- */}
         <svg
           id="org-chart-svg"
-          className="w-full h-full bg-slate-50 dark:bg-slate-950/70 cursor-grab active:cursor-grabbing outline-none"
+          className={`w-full h-full cursor-grab active:cursor-grabbing outline-none transition-colors duration-300 ${getSvgBackgroundClass()}`}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
@@ -636,7 +962,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
           {/* Subtle Background Grid (Sleek Radial Dot Pattern) */}
           <defs>
             <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="12" cy="12" r="1" fill="#6366f1" className="opacity-20 dark:opacity-40" />
+              <circle cx="12" cy="12" r="1" fill={getGridColor()} className={getGridOpacityClass()} />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#grid)" />
@@ -682,7 +1008,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                   isHighlighted={isNodeHighlighted(node.id)}
                   isSelected={selectedNodeId === node.id}
                   onToggleCollapse={handleToggleCollapse}
-                  onClickNode={(n) => setSelectedNodeId(n.id)}
+                  onClickNode={(n) => {
+                    setSelectedNodeId(n.id);
+                    setIsRightSidebarCollapsed(false);
+                  }}
                 />
               ))}
             </g>
@@ -696,313 +1025,255 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
         </div>
       </div>
 
-      {/* 2. Customizer & Detailed Inspect Sidebar Drawer */}
-      <div className="w-full lg:w-[380px] bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-2xl z-10">
-        
-        {/* UPPER PANEL: Config Customizers */}
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2 mb-3">
-            <Settings className="w-4 h-4 text-indigo-500" />
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-              Library Customizer
-            </h3>
+      {/* 3. Collapsible Right Sidebar: Node Information */}
+      {!isRightSidebarCollapsed && (
+        <div className="w-full lg:w-[380px] bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-2xl z-10 no-scrollbar">
+          
+          {/* Header with collapse button */}
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <User className="w-4 h-4 text-indigo-500" />
+              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                Node Information
+              </h3>
+            </div>
+            <button
+              onClick={() => setIsRightSidebarCollapsed(true)}
+              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+              title="Collapse Panel"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            {/* Shape Customizer */}
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Node Shape
-              </label>
-              <select
-                value={config.nodeShape}
-                onChange={(e) => setConfig((prev) => ({ ...prev, nodeShape: e.target.value as NodeShape }))}
-                className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-indigo-500"
-              >
-                <option value="card">Modern Card</option>
-                <option value="capsule">Pill Capsule</option>
-                <option value="hexagon">Futuristic Hex</option>
-                <option value="circle">Full Circle</option>
-                <option value="minimal">Minimalist Border</option>
-              </select>
-            </div>
+          <div className="flex-1 p-5 flex flex-col justify-between">
+            <AnimatePresence mode="wait">
+              {selectedNodeFull ? (
+                <motion.div
+                  key={selectedNodeFull.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.2 }}
+                  className="space-y-5"
+                >
+                  {/* Header metadata breadcrumb path */}
+                  <div className="flex items-center gap-1 flex-wrap text-[10px] font-medium text-slate-400">
+                    {structuralPath.map((p, idx) => (
+                      <React.Fragment key={p.id}>
+                        <span
+                          onClick={() => {
+                            setSelectedNodeId(p.id);
+                            setIsRightSidebarCollapsed(false);
+                          }}
+                          className="cursor-pointer hover:text-indigo-500 transition-colors truncate max-w-[100px]"
+                        >
+                          {p.name.split(' ')[0]}
+                        </span>
+                        {idx < structuralPath.length - 1 && (
+                          <ChevronRight className="w-3 h-3 text-slate-300 flex-shrink-0" />
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
 
-            {/* Link Customizer */}
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Connector Lines
-              </label>
-              <select
-                value={config.linkType}
-                onChange={(e) => setConfig((prev) => ({ ...prev, linkType: e.target.value as LinkType }))}
-                className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-indigo-500"
-              >
-                <option value="bezier">Cubic Bezier</option>
-                <option value="step">Orthogonal Step</option>
-                <option value="straight">Direct Diagonal</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Spatials adjust sliders (advanced) */}
-          <div className="mt-3.5 space-y-3.5">
-            <div className="space-y-1">
-              <div className="flex justify-between text-[10px] text-slate-500">
-                <span className="font-semibold">Vertical Separation</span>
-                <span>{config.verticalSpacing}px</span>
-              </div>
-              <input
-                type="range"
-                min="50"
-                max="150"
-                value={config.verticalSpacing}
-                onChange={(e) => setConfig((prev) => ({ ...prev, verticalSpacing: Number(e.target.value) }))}
-                className="w-full accent-indigo-500 h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-[10px] text-slate-500">
-                <span className="font-semibold">Horizontal Separation</span>
-                <span>{config.horizontalSpacing}px</span>
-              </div>
-              <input
-                type="range"
-                min="10"
-                max="120"
-                value={config.horizontalSpacing}
-                onChange={(e) => setConfig((prev) => ({ ...prev, horizontalSpacing: Number(e.target.value) }))}
-                className="w-full accent-indigo-500 h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* LOWER PANEL: Inspect/Details Panel */}
-        <div className="flex-1 p-5 flex flex-col justify-between">
-          <AnimatePresence mode="wait">
-            {selectedNodeFull ? (
-              <motion.div
-                key={selectedNodeFull.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.2 }}
-                className="space-y-5"
-              >
-                {/* Header metadata breadcrumb path */}
-                <div className="flex items-center gap-1 flex-wrap text-[10px] font-medium text-slate-400">
-                  {structuralPath.map((p, idx) => (
-                    <React.Fragment key={p.id}>
-                      <span
-                        onClick={() => setSelectedNodeId(p.id)}
-                        className="cursor-pointer hover:text-indigo-500 transition-colors truncate max-w-[100px]"
-                      >
-                        {p.name.split(' ')[0]}
-                      </span>
-                      {idx < structuralPath.length - 1 && (
-                        <ChevronRight className="w-3 h-3 text-slate-300 flex-shrink-0" />
-                      )}
-                    </React.Fragment>
-                  ))}
-                </div>
-
-                {/* Main Profile Info Card */}
-                <div className="flex items-start gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                  {/* Avatar */}
-                  {selectedNodeFull.type === 'person' ? (
-                    selectedNodeFull.avatar ? (
-                      <img
-                        src={selectedNodeFull.avatar}
-                        alt={selectedNodeFull.name}
-                        className="w-16 h-16 rounded-2xl object-cover shadow-md border-2 border-slate-200 dark:border-slate-700"
-                      />
-                    ) : (
-                      <div className="w-16 h-16 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-slate-400 text-xl border border-slate-200">
-                        {selectedNodeFull.name[0]}
-                      </div>
-                    )
-                  ) : (
-                    <div
-                      className="w-16 h-16 rounded-2xl flex items-center justify-center text-white shadow-md border border-slate-100"
-                      style={{ backgroundColor: selectedNodeFull.departmentColor || '#6366f1' }}
-                    >
-                      {selectedNodeFull.type === 'org' ? (
-                        <Building2 className="w-8 h-8" />
+                  {/* Main Profile Info Card */}
+                  <div className="flex items-start gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+                    {/* Avatar */}
+                    {selectedNodeFull.type === 'person' ? (
+                      selectedNodeFull.avatar ? (
+                        <img
+                          src={selectedNodeFull.avatar}
+                          alt={selectedNodeFull.name}
+                          className="w-16 h-16 rounded-2xl object-cover shadow-md border-2 border-slate-200 dark:border-slate-700"
+                        />
                       ) : (
-                        <Layers className="w-8 h-8" />
+                        <div className="w-16 h-16 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-slate-400 text-xl border border-slate-200">
+                          {selectedNodeFull.name[0]}
+                        </div>
+                      )
+                    ) : (
+                      <div
+                        className="w-16 h-16 rounded-2xl flex items-center justify-center text-white shadow-md border border-slate-100"
+                        style={{ backgroundColor: selectedNodeFull.departmentColor || '#6366f1' }}
+                      >
+                        {selectedNodeFull.type === 'org' ? (
+                          <Building2 className="w-8 h-8" />
+                        ) : (
+                          <Layers className="w-8 h-8" />
+                        )}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">
+                        {selectedNodeFull.name}
+                      </h2>
+                      <p className="text-xs font-semibold text-indigo-500 dark:text-indigo-400 mt-1 flex items-center gap-1">
+                        {selectedNodeFull.type === 'person' && (
+                          <>
+                            <Briefcase className="w-3.5 h-3.5" />
+                            {selectedNodeFull.role}
+                          </>
+                        )}
+                        {selectedNodeFull.type === 'department' && 'Department Unit'}
+                        {selectedNodeFull.type === 'org' && 'Corporate HQ'}
+                      </p>
+                      {selectedNodeFull.details?.location && (
+                        <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1 font-medium">
+                          <MapPin className="w-3.5 h-3.5" />
+                          {selectedNodeFull.details.location}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Biography / Description Section */}
+                  {selectedNodeFull.details?.bio && (
+                    <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
+                        <Info className="w-3.5 h-3.5 text-indigo-500" />
+                        Biography
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                        {selectedNodeFull.details.bio}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Level specific stats badges */}
+                  {selectedNodeFull.details && (selectedNodeFull.details.budget || selectedNodeFull.details.employeeCount) && (
+                    <div className="grid grid-cols-2 gap-3.5">
+                      {selectedNodeFull.details.employeeCount && (
+                        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Reports Count</p>
+                          <p className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
+                            {selectedNodeFull.details.employeeCount} Members
+                          </p>
+                        </div>
+                      )}
+                      {selectedNodeFull.details.budget && (
+                        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
+                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Allocated Budget</p>
+                          <p className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
+                            {selectedNodeFull.details.budget}
+                          </p>
+                        </div>
                       )}
                     </div>
                   )}
 
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">
-                      {selectedNodeFull.name}
-                    </h2>
-                    <p className="text-xs font-semibold text-indigo-500 dark:text-indigo-400 mt-1 flex items-center gap-1">
-                      {selectedNodeFull.type === 'person' && (
-                        <>
-                          <Briefcase className="w-3.5 h-3.5" />
-                          {selectedNodeFull.role}
-                        </>
-                      )}
-                      {selectedNodeFull.type === 'department' && 'Department Unit'}
-                      {selectedNodeFull.type === 'org' && 'Corporate HQ'}
-                    </p>
-                    {selectedNodeFull.details?.location && (
-                      <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1 font-medium">
-                        <MapPin className="w-3.5 h-3.5" />
-                        {selectedNodeFull.details.location}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Biography / Description Section */}
-                {selectedNodeFull.details?.bio && (
-                  <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                      Biography
-                    </h4>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
-                      {selectedNodeFull.details.bio}
-                    </p>
-                  </div>
-                )}
-
-                {/* Level specific stats badges */}
-                {selectedNodeFull.details && (selectedNodeFull.details.budget || selectedNodeFull.details.employeeCount) && (
-                  <div className="grid grid-cols-2 gap-3.5">
-                    {selectedNodeFull.details.employeeCount && (
-                      <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Reports Count</p>
-                        <p className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
-                          {selectedNodeFull.details.employeeCount} Members
-                        </p>
+                  {/* Skills/Competencies Tag Cloud */}
+                  {selectedNodeFull.details?.skills && selectedNodeFull.details.skills.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                        Primary Skills
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedNodeFull.details.skills.map((skill) => (
+                          <span
+                            key={skill}
+                            className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/60 text-xs px-2.5 py-1 rounded-lg font-medium"
+                          >
+                            {skill}
+                          </span>
+                        ))}
                       </div>
-                    )}
-                    {selectedNodeFull.details.budget && (
-                      <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Allocated Budget</p>
-                        <p className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
-                          {selectedNodeFull.details.budget}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Skills/Competencies Tag Cloud */}
-                {selectedNodeFull.details?.skills && selectedNodeFull.details.skills.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-                      Primary Skills
-                    </h4>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedNodeFull.details.skills.map((skill) => (
-                        <span
-                          key={skill}
-                          className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/60 text-xs px-2.5 py-1 rounded-lg font-medium"
-                        >
-                          {skill}
-                        </span>
-                      ))}
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {/* Reporting / Hierarchy Map Links */}
-                <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-                    Reporting Relationships
-                  </h4>
+                  {/* Reporting / Hierarchy Map Links */}
+                  <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                      Reporting Relationships
+                    </h4>
 
-                  <div className="space-y-2">
-                    {/* Manager connection */}
-                    {selectedNodeManager && (
-                      <div className="flex items-center justify-between p-2.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition-colors">
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase block leading-none">Supervised By</span>
-                          <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate block mt-1">{selectedNodeManager.name}</span>
+                    <div className="space-y-2">
+                      {/* Manager connection */}
+                      {selectedNodeManager && (
+                        <div className="flex items-center justify-between p-2.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition-colors">
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase block leading-none">Supervised By</span>
+                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate block mt-1">{selectedNodeManager.name}</span>
+                          </div>
+                          <button
+                            onClick={() => handleSelectSearchResult(selectedNodeManager)}
+                            className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 px-2 py-1 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg flex items-center gap-0.5 flex-shrink-0"
+                          >
+                            Go To
+                          </button>
                         </div>
-                        <button
-                          onClick={() => handleSelectSearchResult(selectedNodeManager)}
-                          className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 px-2 py-1 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg flex items-center gap-0.5 flex-shrink-0"
-                        >
-                          Go To
-                        </button>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Direct reports/children connection list */}
-                    {selectedNodeReports.length > 0 && (
-                      <div className="space-y-1.5">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase block leading-none pb-1">Direct Reports ({selectedNodeReports.length})</span>
-                        <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
-                          {selectedNodeReports.map((report) => (
-                            <div
-                              key={report.id}
-                              className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/20 hover:bg-slate-100/50 transition-colors"
-                            >
-                              <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate pr-2">{report.name}</span>
-                              <button
-                                onClick={() => handleSelectSearchResult(report)}
-                                className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 flex-shrink-0"
+                      {/* Direct reports/children connection list */}
+                      {selectedNodeReports.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase block leading-none pb-1">Direct Reports ({selectedNodeReports.length})</span>
+                          <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                            {selectedNodeReports.map((report) => (
+                              <div
+                                key={report.id}
+                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/20 hover:bg-slate-100/50 transition-colors"
                               >
-                                View
-                              </button>
-                            </div>
-                          ))}
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate pr-2">{report.name}</span>
+                                <button
+                                  onClick={() => handleSelectSearchResult(report)}
+                                  className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 flex-shrink-0"
+                                >
+                                  View
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Quick Contact Box */}
-                {selectedNodeFull.type === 'person' && selectedNodeFull.details?.email && (
-                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-                      Quick Contact
-                    </h4>
-                    <div className="space-y-1.5">
-                      <a
-                        href={`mailto:${selectedNodeFull.details.email}`}
-                        className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-500 transition-colors"
-                      >
-                        <Mail className="w-3.5 h-3.5 text-slate-400" />
-                        {selectedNodeFull.details.email}
-                      </a>
-                      {selectedNodeFull.details.phone && (
-                        <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                          <Phone className="w-3.5 h-3.5 text-slate-400" />
-                          {selectedNodeFull.details.phone}
-                        </p>
                       )}
                     </div>
                   </div>
-                )}
-              </motion.div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-20 text-center space-y-2">
-                <User className="w-12 h-12 text-slate-300 dark:text-slate-700" />
-                <p className="text-sm font-semibold text-slate-400">
-                  Select any node in the chart to inspect details
-                </p>
-              </div>
-            )}
-          </AnimatePresence>
 
-          {/* Version banner footer (bottom of inspect sidebar) */}
-          <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-            <span>Novasphere OrgChart Engine</span>
-            <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-bold">
-              v{version}
-            </span>
+                  {/* Quick Contact Box */}
+                  {selectedNodeFull.type === 'person' && selectedNodeFull.details?.email && (
+                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                        Quick Contact
+                      </h4>
+                      <div className="space-y-1.5">
+                        <a
+                          href={`mailto:${selectedNodeFull.details.email}`}
+                          className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-500 transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5 text-slate-400" />
+                          {selectedNodeFull.details.email}
+                        </a>
+                        {selectedNodeFull.details.phone && (
+                          <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                            <Phone className="w-3.5 h-3.5 text-slate-400" />
+                            {selectedNodeFull.details.phone}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-20 text-center space-y-2">
+                  <User className="w-12 h-12 text-slate-300 dark:text-slate-700" />
+                  <p className="text-sm font-semibold text-slate-400">
+                    Select any node in the chart to inspect details
+                  </p>
+                </div>
+              )}
+            </AnimatePresence>
+
+            {/* Version banner footer (bottom of inspect sidebar) */}
+            <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 font-mono">
+              <span>Novasphere OrgChart Engine</span>
+              <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-bold">
+                v{version}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

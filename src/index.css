@@ -1,1 +1,11 @@
 @import "tailwindcss";
+
+/* Hide all scrollbars across browsers while retaining full scrolling functionality */
+::-webkit-scrollbar {
+  display: none !important;
+}
+
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
