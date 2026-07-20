@@ -1,0 +1,6 @@
+{
+  "name": "Interactive Org Chart Library",
+  "description": "An interactive, customizable SVG-based Org Chart library and demo featuring custom shapes, fluid expand/collapse animations, and multi-level data with avatars.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
