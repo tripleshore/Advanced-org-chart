@@ -188,7 +188,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   };
 
   const getLinkColor = (targetId: string, isAssistant: boolean) => {
-    const isHighlighted = isNodeHighlighted(targetId) || selectedNodeId === targetId;
+    const isHighlighted = isNodeHighlighted(targetId) || selectedNodeId === targetId || isLinkOnBranchPath(targetId);
     const isDark = document.documentElement.classList.contains('dark');
     if (backgroundOption === 'emerald') {
       return isHighlighted ? '#10b981' : (isDark ? '#064e3b' : '#a7f3d0');
@@ -580,9 +580,25 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     const targetNode = layoutNodes.find((n) => n.id === nodeId);
     if (!targetNode) return;
 
-    const scale = Math.max(0.8, zoomState.scale); // ensure highly visible scale
-    const targetX = dimensions.width / 2 - (targetNode.x + config.nodeWidth / 2) * scale;
-    const targetY = dimensions.height / 2 - (targetNode.y + config.nodeHeight / 2) * scale;
+    const scale = Math.max(0.85, zoomState.scale); // ensure highly visible and comfortable scale
+    const nodeW = targetNode.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
+    const nodeH = targetNode.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+
+    // Check if selecting the top node (the root node of the dataset)
+    const isTopNode = nodeId === data.id;
+
+    let targetX = 0;
+    let targetY = 0;
+
+    if (isTopNode) {
+      // Centered horizontally, but at the top center of the screen
+      targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
+      targetY = 80 - targetNode.y * scale;
+    } else {
+      // Centered perfectly on screen
+      targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
+      targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
+    }
 
     setZoomState({
       translateX: targetX,
@@ -755,6 +771,20 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     findPath(data, selectedNodeId, path);
     return path;
   }, [selectedNodeId, data]);
+
+  // Check if a node is part of the active selected node's branch path
+  const isNodeOnBranchPath = (nodeId: string) => {
+    if (!selectedNodeId) return false;
+    return structuralPath.some((n) => n.id === nodeId);
+  };
+
+  // Check if a link is part of the active selected node's branch path
+  const isLinkOnBranchPath = (targetId: string) => {
+    if (!selectedNodeId) return false;
+    return structuralPath.some((n) => n.id === targetId);
+  };
+
+  const hasActiveSelection = !!(selectedNodeId && selectedNodeId !== 'org-root');
 
   // Expand / Collapse All Utilities
   const handleExpandAll = () => {
@@ -1409,7 +1439,12 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
           <rect width="100%" height="100%" fill="url(#grid)" />
 
           {/* Interactive Panned and Zoomed View Group */}
-          <g transform={`translate(${zoomState.translateX}, ${zoomState.translateY}) scale(${zoomState.scale})`}>
+          <motion.g
+            animate={{
+              transform: `translate(${zoomState.translateX}px, ${zoomState.translateY}px) scale(${zoomState.scale})`
+            }}
+            transition={isDragging ? { type: 'tween', duration: 0 } : { type: 'spring', stiffness: 140, damping: 22, mass: 1 }}
+          >
             
             {/* Draw Link Connection Lines */}
             <g id="chart-links">
@@ -1426,7 +1461,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                     layout={config.layout}
                     nodeWidth={config.nodeWidth}
                     nodeHeight={config.nodeHeight}
-                    isHighlighted={isNodeHighlighted(link.targetId) || selectedNodeId === link.targetId}
+                    isHighlighted={isNodeHighlighted(link.targetId) || isLinkOnBranchPath(link.targetId)}
+                    isDimmed={hasActiveSelection && link.targetId !== selectedNodeId && !isLinkOnBranchPath(link.targetId)}
                     isAssistantLink={link.isAssistantLink}
                     color={getLinkColor(link.targetId, link.isAssistantLink)}
                   />
@@ -1448,12 +1484,14 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                   layout={config.layout}
                   isCollapsed={node.isCollapsed}
                   hasChildren={node.hasChildren}
-                  isHighlighted={isNodeHighlighted(node.id)}
+                  isHighlighted={isNodeHighlighted(node.id) || isNodeOnBranchPath(node.id)}
+                  isDimmed={hasActiveSelection && node.id !== selectedNodeId && !isNodeOnBranchPath(node.id)}
                   isSelected={selectedNodeId === node.id}
                   onToggleCollapse={handleToggleCollapse}
                   onClickNode={(n) => {
                     setSelectedNodeId(n.id);
                     setIsRightSidebarCollapsed(false);
+                    handleCenterOnNode(n.id);
                   }}
                   onContextMenuNode={(e, n) => {
                     setContextMenu({
@@ -1467,7 +1505,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                 />
               ))}
             </g>
-          </g>
+          </motion.g>
         </svg>
 
         {/* Drag Helper Tip overlay */}

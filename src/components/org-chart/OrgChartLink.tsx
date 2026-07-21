@@ -20,6 +20,7 @@ interface OrgChartLinkProps {
   color?: string;
   isHighlighted?: boolean;
   isAssistantLink?: boolean;
+  isDimmed?: boolean;
 }
 
 export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
@@ -34,6 +35,7 @@ export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
   color = '#cbd5e1', // slate-300
   isHighlighted = false,
   isAssistantLink = false,
+  isDimmed = false,
 }) => {
   // Calculate exact connection points based on node dimensions and layout
   let sX = 0;
@@ -136,7 +138,7 @@ export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
       strokeWidth={isHighlighted ? 2.5 : 1.5}
       strokeDasharray={isAssistantLink ? '4 4' : (isHighlighted ? '0' : 'none')}
       initial={{ pathLength: 0, opacity: 0 }}
-      animate={{ pathLength: 1, opacity: 1 }}
+      animate={{ pathLength: 1, opacity: isDimmed ? 0.25 : 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.5, ease: 'easeInOut' }}
       className="transition-colors duration-300"

@@ -25,6 +25,7 @@ interface OrgChartNodeProps {
   onContextMenuNode?: (e: React.MouseEvent, node: OrgChartNodeData) => void;
   theme?: 'default' | 'emerald' | 'amber' | 'cosmic' | 'plain-white';
   isVerticalChild?: boolean;
+  isDimmed?: boolean;
 }
 
 export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
@@ -44,6 +45,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   onContextMenuNode,
   theme = 'default',
   isVerticalChild = false,
+  isDimmed = false,
 }) => {
   const isOrg = node.type === 'org';
   const isDept = node.type === 'department';
@@ -537,7 +539,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         y={y}
         width={width}
         height={height}
-        className="overflow-visible cursor-pointer"
+        className={`overflow-visible cursor-pointer transition-all duration-300 ${isDimmed ? 'opacity-30 filter grayscale-[15%]' : 'opacity-100'}`}
         onClick={() => onClickNode(node)}
         onContextMenu={(e) => {
           if (onContextMenuNode) {
