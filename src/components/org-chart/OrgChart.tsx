@@ -79,8 +79,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [isExportingPNG, setIsExportingPNG] = useState(false);
 
-  // Background and sidebar layout state
-  const [backgroundOption, setBackgroundOption] = useState<'default' | 'white' | 'black'>('default');
+  // Background and visual theme state
+  const [backgroundOption, setBackgroundOption] = useState<'default' | 'emerald' | 'amber' | 'cosmic' | 'plain-white'>('default');
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(false);
 
   // Right-click context menu and toast states
@@ -106,25 +106,33 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     };
   }, [contextMenu]);
 
-  // Dynamic background styling helpers for the canvas
+  // Dynamic background styling helpers for the canvas and app
   const getSvgBackgroundClass = () => {
     switch (backgroundOption) {
-      case 'white':
-        return 'bg-white';
-      case 'black':
-        return 'bg-black';
+      case 'emerald':
+        return 'bg-emerald-50/30 dark:bg-zinc-950 transition-colors duration-300';
+      case 'amber':
+        return 'bg-amber-50/30 dark:bg-neutral-950 transition-colors duration-300';
+      case 'cosmic':
+        return 'bg-slate-950 transition-colors duration-300';
+      case 'plain-white':
+        return 'bg-white transition-colors duration-300';
       case 'default':
       default:
-        return 'bg-slate-50 dark:bg-slate-950/70';
+        return 'bg-slate-50 dark:bg-slate-950/70 transition-colors duration-300';
     }
   };
 
   const getGridColor = () => {
     switch (backgroundOption) {
-      case 'white':
-        return '#cbd5e1'; // slate-300
-      case 'black':
-        return '#334155'; // slate-700
+      case 'emerald':
+        return '#10b981'; // emerald-500
+      case 'amber':
+        return '#f59e0b'; // amber-500
+      case 'cosmic':
+        return '#8b5cf6'; // violet-500
+      case 'plain-white':
+        return '#94a3b8'; // slate-400 subtle grid
       case 'default':
       default:
         return '#6366f1'; // original indigo grid
@@ -133,14 +141,69 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
 
   const getGridOpacityClass = () => {
     switch (backgroundOption) {
-      case 'white':
-        return 'opacity-60';
-      case 'black':
+      case 'emerald':
+        return 'opacity-25 dark:opacity-45';
+      case 'amber':
+        return 'opacity-25 dark:opacity-40';
+      case 'cosmic':
         return 'opacity-40';
+      case 'plain-white':
+        return 'opacity-15'; // very soft and plain
       case 'default':
       default:
         return 'opacity-20 dark:opacity-40';
     }
+  };
+
+  const getOuterContainerClass = () => {
+    switch (backgroundOption) {
+      case 'emerald':
+        return 'bg-emerald-50/5 dark:bg-zinc-950 transition-colors duration-300';
+      case 'amber':
+        return 'bg-amber-50/5 dark:bg-neutral-950 transition-colors duration-300';
+      case 'cosmic':
+        return 'bg-slate-950 transition-colors duration-300';
+      case 'plain-white':
+        return 'bg-white transition-colors duration-300';
+      case 'default':
+      default:
+        return 'bg-slate-50 dark:bg-slate-950 transition-colors duration-300';
+    }
+  };
+
+  const getSidebarClass = () => {
+    switch (backgroundOption) {
+      case 'emerald':
+        return 'bg-white/95 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 transition-colors duration-300';
+      case 'amber':
+        return 'bg-white/95 dark:bg-neutral-900 border-slate-200 dark:border-neutral-800 transition-colors duration-300';
+      case 'cosmic':
+        return 'bg-slate-900/95 dark:bg-slate-900/95 border-indigo-950/40 dark:border-indigo-950/40 transition-colors duration-300';
+      case 'plain-white':
+        return 'bg-white border-slate-200 transition-colors duration-300';
+      case 'default':
+      default:
+        return 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 transition-colors duration-300';
+    }
+  };
+
+  const getLinkColor = (targetId: string, isAssistant: boolean) => {
+    const isHighlighted = isNodeHighlighted(targetId) || selectedNodeId === targetId;
+    const isDark = document.documentElement.classList.contains('dark');
+    if (backgroundOption === 'emerald') {
+      return isHighlighted ? '#10b981' : (isDark ? '#064e3b' : '#a7f3d0');
+    }
+    if (backgroundOption === 'amber') {
+      return isHighlighted ? '#f59e0b' : (isDark ? '#451a03' : '#fde68a');
+    }
+    if (backgroundOption === 'cosmic') {
+      return isHighlighted ? '#a855f7' : '#312e81';
+    }
+    if (backgroundOption === 'plain-white') {
+      return isHighlighted ? '#0f172a' : '#cbd5e1';
+    }
+    // Default
+    return isHighlighted ? '#6366f1' : (isDark ? '#334155' : '#cbd5e1');
   };
 
   // Container sizing ref
@@ -226,12 +289,71 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
 
   // 1. Process tree hierarchy and layout mathematics
   const { layoutNodes, layoutLinks, minBoundX, maxBoundX, minBoundY, maxBoundY } = useMemo(() => {
+    // Helper to calculate the subtree height (for vertical stacking calculations)
+    const getSubtreeHeight = (n: OrgChartNodeData, isVert = false): number => {
+      const currentH = isVert ? config.nodeHeight * 0.85 : config.nodeHeight;
+      if (collapsedNodeIds.has(n.id)) {
+        return currentH;
+      }
+      const children = (n.children || []).filter((c) => !c.isAssistant);
+      if (children.length === 0) {
+        return currentH;
+      }
+      
+      if (n.childrenLayout === 'vertical') {
+        let totalHeight = currentH;
+        children.forEach((child) => {
+          totalHeight += getSubtreeHeight(child, true); // no separation between stacked siblings
+        });
+        return totalHeight;
+      } else {
+        let maxChildH = 0;
+        children.forEach((child) => {
+          const h = getSubtreeHeight(child, false);
+          if (h > maxChildH) maxChildH = h;
+        });
+        return currentH + config.verticalSpacing + maxChildH;
+      }
+    };
+
+    // Helper to calculate the subtree width (for horizontal stacking calculations)
+    const getSubtreeWidth = (n: OrgChartNodeData, isVert = false): number => {
+      const currentW = isVert ? config.nodeWidth * 0.85 : config.nodeWidth;
+      if (collapsedNodeIds.has(n.id)) {
+        return currentW;
+      }
+      const children = (n.children || []).filter((c) => !c.isAssistant);
+      if (children.length === 0) {
+        return currentW;
+      }
+      
+      if (n.childrenLayout === 'vertical') {
+        let maxChildW = 0;
+        children.forEach((child) => {
+          const w = getSubtreeWidth(child, true);
+          if (w > maxChildW) maxChildW = w;
+        });
+        return Math.max(currentW, maxChildW);
+      } else {
+        let totalWidth = 0;
+        children.forEach((child) => {
+          const w = getSubtreeWidth(child, false);
+          totalWidth += w + config.horizontalSpacing;
+        });
+        return Math.max(currentW, totalWidth - config.horizontalSpacing);
+      }
+    };
+
     // Initialize d3 hierarchy, filtering out children for collapsed nodes
+    // and filtering out assistant and vertical nodes from the standard tree layout to keep columns compact
     const root = hierarchy<OrgChartNodeData>(data, (d) => {
       if (collapsedNodeIds.has(d.id)) {
         return null;
       }
-      return d.children;
+      if (d.children) {
+        return d.children.filter((child) => !child.isAssistant && d.childrenLayout !== 'vertical');
+      }
+      return null;
     });
 
     // Determine horizontal spacing and node heights
@@ -242,55 +364,182 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
       ? config.nodeHeight + config.verticalSpacing
       : config.nodeWidth + config.verticalSpacing;
 
-    // Apply tree layout coordinates
-    const treeLayout = tree<OrgChartNodeData>().nodeSize([dx, dy]);
+    // Apply tree layout coordinates with separation equalized to 1 for ultra-compact spacing
+    const treeLayout = tree<OrgChartNodeData>().nodeSize([dx, dy]).separation((a, b) => 1);
     const layoutRoot = treeLayout(root);
 
-    const nodesList = layoutRoot.descendants();
-    const linksList = layoutRoot.links();
+    // Map calculated layout coordinates
+    const customCoords = new Map<string, { x: number; y: number }>();
+    layoutRoot.descendants().forEach((node) => {
+      const lx = config.layout === 'vertical' ? node.x : node.y;
+      const ly = config.layout === 'vertical' ? node.y : node.x;
+      customCoords.set(node.data.id, { x: lx, y: ly });
+    });
 
-    // Map calculated layout coordinates with consideration of horizontal/vertical swaps
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
 
-    const formattedNodes = nodesList.map((node) => {
-      // Swapping x and y for horizontal orientation
-      const lx = config.layout === 'vertical' ? node.x : node.y;
-      const ly = config.layout === 'vertical' ? node.y : node.x;
+    const formattedNodes: any[] = [];
+    const formattedLinks: any[] = [];
 
+    // Recursive layout builder for the entire tree
+    const traverseAndLayout = (
+      node: OrgChartNodeData,
+      parentCoords?: { x: number; y: number },
+      isVerticalChild = false,
+      verticalOffset = 0
+    ) => {
+      let lx = 0;
+      let ly = 0;
+
+      const currentW = isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
+      const currentH = isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+
+      if (customCoords.has(node.id)) {
+        // Standard D3 positioned node
+        const coords = customCoords.get(node.id)!;
+        lx = coords.x;
+        ly = coords.y;
+      } else if (isVerticalChild && parentCoords) {
+        // Stacked child - NO INDENTATION!
+        if (config.layout === 'vertical') {
+          lx = parentCoords.x + (config.nodeWidth - currentW) / 2; // centered exactly horizontally with parent
+          ly = verticalOffset;
+        } else {
+          lx = verticalOffset;
+          ly = parentCoords.y + (config.nodeHeight - currentH) / 2; // centered exactly vertically with parent
+        }
+      } else {
+        // Fallback for unpositioned nodes
+        return;
+      }
+
+      // Track bounds for fit-to-screen
       minX = Math.min(minX, lx);
-      maxX = Math.max(maxX, lx + config.nodeWidth);
+      maxX = Math.max(maxX, lx + currentW);
       minY = Math.min(minY, ly);
-      maxY = Math.max(maxY, ly + config.nodeHeight);
+      maxY = Math.max(maxY, ly + currentH);
 
-      return {
-        id: node.data.id,
-        nodeData: node.data,
+      // Add to nodes list
+      formattedNodes.push({
+        id: node.id,
+        nodeData: node,
         x: lx,
         y: ly,
-        hasChildren: !!node.data.children && node.data.children.length > 0,
-        isCollapsed: collapsedNodeIds.has(node.data.id),
-      };
-    });
+        hasChildren: !!node.children && node.children.length > 0,
+        isCollapsed: collapsedNodeIds.has(node.id),
+        isVerticalChild: isVerticalChild,
+      });
 
-    const formattedLinks = linksList.map((link, idx) => {
-      const sourceX = config.layout === 'vertical' ? link.source.x : link.source.y;
-      const sourceY = config.layout === 'vertical' ? link.source.y : link.source.x;
-      const targetX = config.layout === 'vertical' ? link.target.x : link.target.y;
-      const targetY = config.layout === 'vertical' ? link.target.y : link.target.x;
+      // If collapsed, do not lay out children or assistants
+      if (collapsedNodeIds.has(node.id)) {
+        return;
+      }
 
-      return {
-        id: `link-${idx}-${link.source.data.id}-${link.target.data.id}`,
-        sourceId: link.source.data.id,
-        targetId: link.target.data.id,
-        sourceX,
-        sourceY,
-        targetX,
-        targetY,
-      };
-    });
+      // Process assistants first
+      const assistants = (node.children || []).filter((child) => child.isAssistant);
+      assistants.forEach((assistant, index) => {
+        let ax = 0;
+        let ay = 0;
+
+        if (config.layout === 'vertical') {
+          // Alternate left and right for assistants, or stack if multiple
+          if (index % 2 === 0) {
+            ax = lx - config.nodeWidth - 50;
+          } else {
+            ax = lx + config.nodeWidth + 50;
+          }
+          ay = ly + Math.floor(index / 2) * (config.nodeHeight + 25);
+        } else {
+          // Alternate above and below for horizontal layout
+          ax = lx + Math.floor(index / 2) * (config.nodeWidth + 25);
+          if (index % 2 === 0) {
+            ay = ly - config.nodeHeight - 50;
+          } else {
+            ay = ly + config.nodeHeight + 50;
+          }
+        }
+
+        minX = Math.min(minX, ax);
+        maxX = Math.max(maxX, ax + config.nodeWidth);
+        minY = Math.min(minY, ay);
+        maxY = Math.max(maxY, ay + config.nodeHeight);
+
+        formattedNodes.push({
+          id: assistant.id,
+          nodeData: assistant,
+          x: ax,
+          y: ay,
+          hasChildren: !!assistant.children && assistant.children.length > 0,
+          isCollapsed: collapsedNodeIds.has(assistant.id),
+          isAssistant: true,
+        });
+
+        // Add assistant link
+        formattedLinks.push({
+          id: `link-assistant-${node.id}-${assistant.id}`,
+          sourceId: node.id,
+          targetId: assistant.id,
+          sourceX: lx,
+          sourceY: ly,
+          targetX: ax,
+          targetY: ay,
+          isAssistantLink: true,
+        });
+      });
+
+      // Process regular children
+      const regularChildren = (node.children || []).filter((child) => !child.isAssistant);
+      if (regularChildren.length > 0) {
+        if (node.childrenLayout === 'vertical') {
+          // Children are stacked (vertically if layout is vertical, horizontally if layout is horizontal)
+          // NO connecting lines are pushed (meaning no lines are drawn)
+          let currentOffset = 0;
+          const parentH = isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+          const parentW = isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
+
+          if (config.layout === 'vertical') {
+            currentOffset = ly + parentH; // direct touch, no gap
+          } else {
+            currentOffset = lx + parentW; // direct touch, no gap
+          }
+
+          regularChildren.forEach((child) => {
+            traverseAndLayout(child, { x: lx, y: ly }, true, currentOffset);
+            
+            if (config.layout === 'vertical') {
+              const subtreeH = getSubtreeHeight(child, true);
+              currentOffset += subtreeH; // no space between stacked items
+            } else {
+              const subtreeW = getSubtreeWidth(child, true);
+              currentOffset += subtreeW; // no space between stacked items
+            }
+          });
+        } else {
+          // Children are laid out normally by D3
+          regularChildren.forEach((child) => {
+            traverseAndLayout(child, { x: lx, y: ly }, false, 0);
+
+            // Add normal link connection
+            formattedLinks.push({
+              id: `link-${node.id}-${child.id}`,
+              sourceId: node.id,
+              targetId: child.id,
+              sourceX: lx,
+              sourceY: ly,
+              targetX: customCoords.get(child.id)!.x,
+              targetY: customCoords.get(child.id)!.y,
+              isAssistantLink: false,
+            });
+          });
+        }
+      }
+    };
+
+    // Run custom traversal layout builder
+    traverseAndLayout(data);
 
     return {
       layoutNodes: formattedNodes,
@@ -791,12 +1040,14 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
           if (ctx) {
             // Apply background color to canvas (light or dark mode / custom background option)
             let canvasBg = '#f8fafc'; // Default light slate-50
-            if (backgroundOption === 'white') {
-              canvasBg = '#ffffff';
-            } else if (backgroundOption === 'black') {
-              canvasBg = '#000000';
+            const isDark = document.documentElement.classList.contains('dark');
+            if (backgroundOption === 'emerald') {
+              canvasBg = isDark ? '#091e15' : '#f0fdf4';
+            } else if (backgroundOption === 'amber') {
+              canvasBg = isDark ? '#1c0d02' : '#fdfbeb';
+            } else if (backgroundOption === 'cosmic') {
+              canvasBg = '#020617';
             } else {
-              const isDark = document.documentElement.classList.contains('dark');
               canvasBg = isDark ? '#020617' : '#f8fafc'; // slate-950 or slate-50
             }
             ctx.fillStyle = canvasBg;
@@ -836,10 +1087,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   };
 
   return (
-    <div className="w-full h-full flex flex-col lg:flex-row bg-slate-50 dark:bg-slate-950 overflow-hidden relative" id="org-chart-main">
+    <div className={`w-full h-full flex flex-col lg:flex-row overflow-hidden relative ${getOuterContainerClass()}`} id="org-chart-main">
       
       {/* 1. Left Sidebar: Library Customizer */}
-      <div className="w-full lg:w-[300px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-sm z-10 no-scrollbar">
+      <div className={`w-full lg:w-[300px] border-b lg:border-b-0 lg:border-r flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-sm z-10 no-scrollbar ${getSidebarClass()}`}>
         <div className="p-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2 mb-3">
             <Settings className="w-4 h-4 text-indigo-500" />
@@ -916,12 +1167,12 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
               </div>
             </div>
 
-            {/* Canvas Background customizer */}
+            {/* Visual Theme customizer */}
             <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
               <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Canvas Background
+                Visual Theme
               </label>
-              <div className="grid grid-cols-3 gap-1 bg-slate-50 dark:bg-slate-800/40 p-1 rounded-xl border border-slate-150 dark:border-slate-800">
+              <div className="grid grid-cols-2 gap-1 bg-slate-50 dark:bg-slate-800/40 p-1 rounded-xl border border-slate-150 dark:border-slate-800">
                 <button
                   onClick={() => setBackgroundOption('default')}
                   className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
@@ -930,27 +1181,47 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                       : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                   }`}
                 >
-                  Default
+                  Slate Default
                 </button>
                 <button
-                  onClick={() => setBackgroundOption('white')}
+                  onClick={() => setBackgroundOption('emerald')}
                   className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
-                    backgroundOption === 'white'
-                      ? 'bg-white dark:bg-slate-850 shadow-sm text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-slate-700'
+                    backgroundOption === 'emerald'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-emerald-600 dark:text-emerald-400'
                       : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                   }`}
                 >
-                  White
+                  Emerald Wood
                 </button>
                 <button
-                  onClick={() => setBackgroundOption('black')}
+                  onClick={() => setBackgroundOption('amber')}
                   className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
-                    backgroundOption === 'black'
-                      ? 'bg-white dark:bg-slate-800 shadow-sm text-indigo-600 dark:text-indigo-400'
+                    backgroundOption === 'amber'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-amber-600 dark:text-amber-400'
                       : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                   }`}
                 >
-                  Black
+                  Amber Spice
+                </button>
+                <button
+                  onClick={() => setBackgroundOption('cosmic')}
+                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
+                    backgroundOption === 'cosmic'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-purple-600 dark:text-purple-400'
+                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Deep Cosmic
+                </button>
+                <button
+                  onClick={() => setBackgroundOption('plain-white')}
+                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all col-span-2 ${
+                    backgroundOption === 'plain-white'
+                      ? 'bg-white dark:bg-slate-800 shadow-sm text-slate-800 dark:text-white'
+                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                  }`}
+                >
+                  Plain White (Light)
                 </button>
               </div>
             </div>
@@ -1156,6 +1427,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                     nodeWidth={config.nodeWidth}
                     nodeHeight={config.nodeHeight}
                     isHighlighted={isNodeHighlighted(link.targetId) || selectedNodeId === link.targetId}
+                    isAssistantLink={link.isAssistantLink}
+                    color={getLinkColor(link.targetId, link.isAssistantLink)}
                   />
                 ))}
               </AnimatePresence>
@@ -1169,8 +1442,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                   node={node.nodeData}
                   x={node.x}
                   y={node.y}
-                  width={config.nodeWidth}
-                  height={config.nodeHeight}
+                  width={node.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth}
+                  height={node.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight}
                   shape={config.nodeShape}
                   layout={config.layout}
                   isCollapsed={node.isCollapsed}
@@ -1189,6 +1462,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                       node: n,
                     });
                   }}
+                  theme={backgroundOption}
+                  isVerticalChild={node.isVerticalChild}
                 />
               ))}
             </g>
@@ -1204,7 +1479,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
 
       {/* 3. Collapsible Right Sidebar: Node Information */}
       {!isRightSidebarCollapsed && (
-        <div className="w-full lg:w-[380px] bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-2xl z-10 no-scrollbar">
+        <div className={`w-full lg:w-[380px] border-t lg:border-t-0 lg:border-l flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-2xl z-10 no-scrollbar ${getSidebarClass()}`}>
           
           {/* Header with collapse button */}
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">

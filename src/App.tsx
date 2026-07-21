@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { OrgChart } from './components/org-chart/OrgChart';
-import { sampleOrgData } from './components/org-chart/data';
+import { sampleOrgData, treasuryOrgData } from './components/org-chart/data';
 import { VERSION } from './constants';
 import {
   Sun,
@@ -25,6 +25,9 @@ import {
 export default function App() {
   const [darkMode, setDarkMode] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [selectedDataset, setSelectedDataset] = useState<'novasphere' | 'treasury'>('novasphere');
+
+  const activeData = selectedDataset === 'novasphere' ? sampleOrgData : treasuryOrgData;
 
   // Sync theme to root class
   useEffect(() => {
@@ -81,7 +84,7 @@ export default function App() {
     };
   };
 
-  const stats = getStats(sampleOrgData);
+  const stats = getStats(activeData);
 
   return (
     <div className={`w-screen h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-300`}>
@@ -149,6 +152,43 @@ export default function App() {
         {/* Left Hand: Library Documentation & GitHub Readme Quick Setup */}
         <div className="w-full lg:w-[320px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto p-5 space-y-6">
           
+          {/* Section: Dataset Selector */}
+          <div className="space-y-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-indigo-500" />
+              Chart Preset
+            </h2>
+            <div className="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+              <button
+                onClick={() => setSelectedDataset('novasphere')}
+                className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
+                  selectedDataset === 'novasphere'
+                    ? 'bg-white dark:bg-slate-950 shadow-sm text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+                id="preset-novasphere-btn"
+              >
+                Corporate
+              </button>
+              <button
+                onClick={() => setSelectedDataset('treasury')}
+                className={`py-1.5 text-xs font-bold rounded-lg transition-all ${
+                  selectedDataset === 'treasury'
+                    ? 'bg-white dark:bg-slate-950 shadow-sm text-indigo-600 dark:text-indigo-400'
+                    : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+                id="preset-treasury-btn"
+              >
+                US Treasury
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-normal">
+              {selectedDataset === 'novasphere'
+                ? 'Standard corporate structure with balanced horizontal tree layout.'
+                : 'Complex government structure featuring direct advisory offices on the sides and small bureaus grouped vertically.'}
+            </p>
+          </div>
+
           {/* Section: Overview */}
           <div className="space-y-2">
             <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
@@ -236,7 +276,7 @@ export default function App() {
 
         {/* Right Hand: Interactive Tree Rendering Canvas */}
         <div className="flex-1 h-full min-w-0">
-          <OrgChart data={sampleOrgData} version={VERSION} />
+          <OrgChart data={activeData} version={VERSION} />
         </div>
       </div>
 

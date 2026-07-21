@@ -12,6 +12,8 @@ export interface OrgChartNodeData {
   type: NodeType;
   avatar?: string;
   departmentColor?: string; // custom color themes for departments
+  isAssistant?: boolean; // directly supports another node, displayed to the side
+  childrenLayout?: 'horizontal' | 'vertical'; // compact layout style for children
   details?: {
     email?: string;
     phone?: string;

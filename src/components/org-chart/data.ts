@@ -270,3 +270,256 @@ export const sampleOrgData: OrgChartNodeData = {
     }
   ]
 };
+
+export const treasuryOrgData: OrgChartNodeData = {
+  id: 'treasury-root',
+  name: 'Department of the Treasury',
+  role: 'Secretary of the Treasury',
+  type: 'org',
+  departmentColor: '#0f172a', // Deep navy
+  details: {
+    location: 'Washington, D.C.',
+    bio: 'The U.S. Department of the Treasury maintains a strong economy, promotes economic growth, and secures financial systems.',
+  },
+  children: [
+    // Assistants supporting the Secretary (to the side!)
+    {
+      id: 'tres-cos',
+      name: 'Office of the Chief of Staff',
+      role: 'Chief of Staff',
+      type: 'person',
+      isAssistant: true,
+      departmentColor: '#1e293b',
+      details: {
+        location: 'Washington, D.C.',
+        bio: 'Directly supports the Secretary on policy coordination, strategy execution, and external engagements.',
+      },
+    },
+    {
+      id: 'tres-gc',
+      name: 'Office of General Counsel',
+      role: 'General Counsel',
+      type: 'person',
+      isAssistant: true,
+      departmentColor: '#1e293b',
+      details: {
+        location: 'Washington, D.C.',
+        bio: 'Provides legal advice and legal representation to the Secretary and the Department.',
+      },
+    },
+    {
+      id: 'tres-ig',
+      name: 'Office of Inspector General',
+      role: 'Inspector General',
+      type: 'person',
+      isAssistant: true,
+      departmentColor: '#1e293b',
+      details: {
+        location: 'Washington, D.C.',
+        bio: 'Conducts independent audits, investigations, and reviews of Treasury operations.',
+      },
+    },
+    {
+      id: 'tres-exec-sec',
+      name: 'Executive Secretariat',
+      role: 'Executive Secretary',
+      type: 'person',
+      isAssistant: true,
+      departmentColor: '#1e293b',
+      details: {
+        location: 'Washington, D.C.',
+        bio: 'Controls the flow of official documents and communications to and from the Secretary.',
+      },
+    },
+    // The primary downstream line goes to Deputy Secretary
+    {
+      id: 'tres-deputy',
+      name: 'Deputy Secretary of the Treasury',
+      role: 'Deputy Secretary',
+      type: 'person',
+      departmentColor: '#1d4ed8', // Darker Blue
+      details: {
+        location: 'Washington, D.C.',
+        bio: 'The primary deputy to the Secretary, formulating and executing Department policy.',
+      },
+      children: [
+        {
+          id: 'tres-us-domestic',
+          name: 'Under Secretary for Domestic Finance',
+          role: 'Under Secretary',
+          type: 'person',
+          departmentColor: '#0284c7', // Sky Blue
+          childrenLayout: 'vertical', // Stacks small focus offices vertically!
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Coordinates policies on financial institutions, public debt, fiscal operations, and financial regulation.',
+          },
+          children: [
+            {
+              id: 'tres-as-fin-inst',
+              name: 'Financial Institutions',
+              role: 'Assistant Secretary',
+              type: 'person',
+              departmentColor: '#38bdf8',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Supports financial system stability, consumer protection, and community development financing.',
+              }
+            },
+            {
+              id: 'tres-as-fin-mkt',
+              name: 'Financial Markets',
+              role: 'Assistant Secretary',
+              type: 'person',
+              departmentColor: '#38bdf8',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Coordinates government debt management, federal financial regulation, and capital markets monitoring.',
+              }
+            },
+            {
+              id: 'tres-as-fiscal',
+              name: 'Fiscal Service',
+              role: 'Fiscal Assistant Secretary',
+              type: 'person',
+              departmentColor: '#38bdf8',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Directs government accounting, debt collection, payments, and fiscal operations.',
+              }
+            },
+            {
+              id: 'tres-ofr',
+              name: 'Office of Financial Research',
+              role: 'Director',
+              type: 'person',
+              departmentColor: '#38bdf8',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Supports the Financial Stability Oversight Council (FSOC) and conducts financial risk analyses.',
+              }
+            }
+          ]
+        },
+        {
+          id: 'tres-us-international',
+          name: 'Under Secretary for International Affairs',
+          role: 'Under Secretary',
+          type: 'person',
+          departmentColor: '#0d9488', // Teal
+          childrenLayout: 'vertical', // Attached vertically
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Coordinates global economic policy, development finance, and international market regulations.',
+          },
+          children: [
+            {
+              id: 'tres-as-int-mkt',
+              name: 'International Markets',
+              role: 'Assistant Secretary',
+              type: 'person',
+              departmentColor: '#2dd4bf',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Handles international trade, exchange rate policies, and multilateral engagement.',
+              }
+            },
+            {
+              id: 'tres-as-int-dev',
+              name: 'International Development',
+              role: 'Assistant Secretary',
+              type: 'person',
+              departmentColor: '#2dd4bf',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Manages international development bank relationships, debt relief programs, and climate finance.',
+              }
+            }
+          ]
+        },
+        {
+          id: 'tres-us-tfi',
+          name: 'Under Secretary for Terrorism & Financial Intelligence',
+          role: 'Under Secretary',
+          type: 'person',
+          departmentColor: '#b91c1c', // Deep Red
+          childrenLayout: 'vertical', // Attached vertically
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Safeguards financial systems from illicit use and implements national security actions against financial threats.',
+          },
+          children: [
+            {
+              id: 'tres-as-tf',
+              name: 'Terrorist Financing',
+              role: 'Assistant Secretary',
+              type: 'person',
+              departmentColor: '#f87171',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Formulates policies targeting national security threats, terrorist financing networks, and financial sanctions.',
+              }
+            },
+            {
+              id: 'tres-as-ia',
+              name: 'Intelligence & Analysis',
+              role: 'Assistant Secretary',
+              type: 'person',
+              departmentColor: '#f87171',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Directs the department\'s intelligence activities to safeguard domestic financial infrastructures.',
+              }
+            },
+            {
+              id: 'tres-ofac',
+              name: 'Office of Foreign Assets Control (OFAC)',
+              role: 'Director',
+              type: 'person',
+              departmentColor: '#f87171',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Enforces economic and trade sanctions based on US foreign policy and national security goals.',
+              }
+            },
+            {
+              id: 'tres-fincen',
+              name: 'Financial Crimes Enforcement Network',
+              role: 'Director (FinCEN)',
+              type: 'person',
+              departmentColor: '#f87171',
+              details: {
+                location: 'Washington, D.C.',
+                bio: 'Maintains financial intelligence database to counter money laundering and terrorist financing.',
+              }
+            }
+          ]
+        },
+        // Assistant Secretaries reporting directly to the Deputy/Secretary
+        {
+          id: 'tres-as-econ',
+          name: 'Assistant Secretary for Economic Policy',
+          role: 'Assistant Secretary',
+          type: 'person',
+          departmentColor: '#db2777', // Magenta
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Analyzes macroeconomic trends and assists in formulating national economic initiatives.',
+          }
+        },
+        {
+          id: 'tres-as-mgmt',
+          name: 'Assistant Secretary for Management',
+          role: 'Chief Financial Officer & AS',
+          type: 'person',
+          departmentColor: '#db2777',
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Directs administrative, budget, human resource, and cybersecurity operations for the Department.',
+          }
+        }
+      ]
+    }
+  ]
+};
+
