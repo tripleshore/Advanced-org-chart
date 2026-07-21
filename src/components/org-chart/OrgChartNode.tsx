@@ -22,6 +22,7 @@ interface OrgChartNodeProps {
   isSelected: boolean;
   onToggleCollapse: (id: string) => void;
   onClickNode: (node: OrgChartNodeData) => void;
+  onContextMenuNode?: (e: React.MouseEvent, node: OrgChartNodeData) => void;
 }
 
 export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
@@ -38,6 +39,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   isSelected,
   onToggleCollapse,
   onClickNode,
+  onContextMenuNode,
 }) => {
   const isOrg = node.type === 'org';
   const isDept = node.type === 'department';
@@ -367,6 +369,13 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         height={height}
         className="overflow-visible cursor-pointer"
         onClick={() => onClickNode(node)}
+        onContextMenu={(e) => {
+          if (onContextMenuNode) {
+            e.preventDefault();
+            e.stopPropagation();
+            onContextMenuNode(e, node);
+          }
+        }}
       >
         {getShapeRenderer()}
       </foreignObject>
