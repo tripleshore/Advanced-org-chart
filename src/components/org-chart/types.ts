@@ -14,6 +14,7 @@ export interface OrgChartNodeData {
   departmentColor?: string; // custom color themes for departments
   isAssistant?: boolean; // directly supports another node, displayed to the side
   childrenLayout?: 'horizontal' | 'vertical'; // compact layout style for children
+  notes?: string; // user added notes and annotations
   details?: {
     email?: string;
     phone?: string;
@@ -26,7 +27,7 @@ export interface OrgChartNodeData {
   children?: OrgChartNodeData[];
 }
 
-export type NodeShape = 'card' | 'capsule' | 'hexagon' | 'circle' | 'minimal';
+export type NodeShape = 'card' | 'capsule' | 'circle' | 'minimal';
 export type ChartLayout = 'vertical' | 'horizontal';
 export type LinkType = 'bezier' | 'step' | 'straight';
 

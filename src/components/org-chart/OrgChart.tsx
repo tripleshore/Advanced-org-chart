@@ -33,7 +33,14 @@ import {
   ChevronsDown,
   ChevronsUp,
   Compass,
-  Eye
+  Eye,
+  Plus,
+  Trash2,
+  RotateCcw,
+  FileText,
+  Edit3,
+  Save,
+  UserPlus
 } from 'lucide-react';
 import {
   OrgChartNodeData,
@@ -48,11 +55,22 @@ import { OrgChartLink } from './OrgChartLink';
 interface OrgChartProps {
   data: OrgChartNodeData;
   version: string;
+  config?: OrgChartConfig;
+  onConfigChange?: (newConfig: OrgChartConfig) => void;
+  backgroundOption?: 'white' | 'light' | 'dark' | 'black';
+  onBackgroundOptionChange?: (bg: 'white' | 'light' | 'dark' | 'black') => void;
 }
 
-export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
-  // Config state
-  const [config, setConfig] = useState<OrgChartConfig>({
+export const OrgChart: React.FC<OrgChartProps> = ({
+  data,
+  version,
+  config: externalConfig,
+  onConfigChange,
+  backgroundOption: externalBg,
+  onBackgroundOptionChange,
+}) => {
+  // Config state (controlled or fallback to internal)
+  const [internalConfig, setInternalConfig] = useState<OrgChartConfig>({
     layout: 'vertical',
     nodeShape: 'card',
     linkType: 'bezier',
@@ -63,11 +81,32 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     horizontalSpacing: 40,
   });
 
+  const config = externalConfig || internalConfig;
+  const setConfig = (updater: OrgChartConfig | ((prev: OrgChartConfig) => OrgChartConfig)) => {
+    const next = typeof updater === 'function' ? updater(config) : updater;
+    if (onConfigChange) {
+      onConfigChange(next);
+    } else {
+      setInternalConfig(next);
+    }
+  };
+
+  // Background state (controlled or fallback to internal)
+  const [internalBg, setInternalBg] = useState<'white' | 'light' | 'dark' | 'black'>('light');
+  const backgroundOption = externalBg || internalBg;
+  const setBackgroundOption = (bg: 'white' | 'light' | 'dark' | 'black') => {
+    if (onBackgroundOptionChange) {
+      onBackgroundOptionChange(bg);
+    } else {
+      setInternalBg(bg);
+    }
+  };
+
   // Expand / Collapse state (Set of collapsed node IDs)
   const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(new Set());
 
   // Selected node state for detailed sidebar view
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>('org-root');
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(data.id);
 
   // Search input state
   const [searchQuery, setSearchQuery] = useState('');
@@ -79,8 +118,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [isExportingPNG, setIsExportingPNG] = useState(false);
 
-  // Background and visual theme state
-  const [backgroundOption, setBackgroundOption] = useState<'default' | 'emerald' | 'amber' | 'cosmic' | 'plain-white'>('default');
+  // Sidebar collapse state
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(false);
 
   // Right-click context menu and toast states
@@ -90,6 +128,192 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     node: OrgChartNodeData;
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Active chart data state with localStorage persistence
+  const [chartData, setChartData] = useState<OrgChartNodeData>(() => {
+    try {
+      const saved = localStorage.getItem(`orgchart_data_${data.id}`);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      console.error('Failed to parse localStorage data', e);
+    }
+    return data;
+  });
+
+  // Sync state if initial prop data id changes (e.g., dataset preset changed in App)
+  useEffect(() => {
+    setSelectedNodeId(data.id);
+    setCollapsedNodeIds(new Set());
+    try {
+      const saved = localStorage.getItem(`orgchart_data_${data.id}`);
+      if (saved) {
+        setChartData(JSON.parse(saved));
+        return;
+      }
+    } catch (e) {
+      console.error('Failed to load chart data on dataset change', e);
+    }
+    setChartData(data);
+  }, [data.id]);
+
+  // Modal and form state for creating nodes
+  const [addNodeParent, setAddNodeParent] = useState<OrgChartNodeData | null>(null);
+  const [newNodeForm, setNewNodeForm] = useState<{
+    name: string;
+    role: string;
+    type: 'person' | 'department' | 'assistant';
+    email: string;
+    location: string;
+    bio: string;
+    departmentColor: string;
+    notes: string;
+  }>({
+    name: '',
+    role: '',
+    type: 'person',
+    email: '',
+    location: '',
+    bio: '',
+    departmentColor: '#3b82f6',
+    notes: '',
+  });
+
+  // Notes inline editor state
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [notesInput, setNotesInput] = useState('');
+
+  // Save updated tree to state and localStorage
+  const saveChartData = (updatedTree: OrgChartNodeData) => {
+    setChartData(updatedTree);
+    try {
+      localStorage.setItem(`orgchart_data_${data.id}`, JSON.stringify(updatedTree));
+    } catch (e) {
+      console.error('Failed to save chart data to localStorage', e);
+    }
+  };
+
+  // Reset chart data back to default preset
+  const handleResetDataset = () => {
+    try {
+      localStorage.removeItem(`orgchart_data_${data.id}`);
+    } catch (e) {}
+    setChartData(data);
+    setToastMessage('Chart reset to default dataset');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  // Add a new direct report / sub-node to a parent node
+  const handleAddChildNode = (parentId: string, nodeValues: typeof newNodeForm) => {
+    const newNodeId = `node-${Date.now()}`;
+    const newNode: OrgChartNodeData = {
+      id: newNodeId,
+      name: nodeValues.name,
+      type: nodeValues.type === 'assistant' ? 'person' : nodeValues.type,
+      isAssistant: nodeValues.type === 'assistant',
+      role: nodeValues.type === 'department' ? undefined : (nodeValues.role || (nodeValues.type === 'assistant' ? 'Assistant' : 'Team Member')),
+      departmentColor: nodeValues.type === 'department' ? (nodeValues.departmentColor || '#10b981') : undefined,
+      notes: nodeValues.notes || '',
+      details: {
+        email: nodeValues.email,
+        location: nodeValues.location,
+        bio: nodeValues.bio,
+        employeeCount: nodeValues.type === 'department' ? 1 : undefined,
+      },
+      children: [],
+    };
+
+    const addRecursive = (curr: OrgChartNodeData): OrgChartNodeData => {
+      if (curr.id === parentId) {
+        return {
+          ...curr,
+          children: [...(curr.children || []), newNode],
+        };
+      }
+      if (curr.children) {
+        return {
+          ...curr,
+          children: curr.children.map(addRecursive),
+        };
+      }
+      return curr;
+    };
+
+    const updated = addRecursive(chartData);
+    saveChartData(updated);
+
+    // Uncollapse parent if collapsed
+    if (collapsedNodeIds.has(parentId)) {
+      setCollapsedNodeIds((prev) => {
+        const next = new Set(prev);
+        next.delete(parentId);
+        return next;
+      });
+    }
+
+    setSelectedNodeId(newNodeId);
+    setIsRightSidebarCollapsed(false);
+    setTimeout(() => {
+      handleCenterOnNode(newNodeId);
+    }, 120);
+
+    setToastMessage(`Added "${nodeValues.name}" to chart`);
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  // Update node notes helper
+  const handleSaveNodeNotes = (nodeId: string, notesText: string) => {
+    const updateNotesRecursive = (curr: OrgChartNodeData): OrgChartNodeData => {
+      if (curr.id === nodeId) {
+        return {
+          ...curr,
+          notes: notesText,
+        };
+      }
+      if (curr.children) {
+        return {
+          ...curr,
+          children: curr.children.map(updateNotesRecursive),
+        };
+      }
+      return curr;
+    };
+
+    const updated = updateNotesRecursive(chartData);
+    saveChartData(updated);
+    setToastMessage('Notes saved successfully');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
+
+  // Delete node helper
+  const handleDeleteNode = (nodeId: string) => {
+    if (nodeId === chartData.id) {
+      setToastMessage('Cannot delete the root organization node');
+      setTimeout(() => setToastMessage(null), 2500);
+      return;
+    }
+
+    const deleteRecursive = (curr: OrgChartNodeData): OrgChartNodeData => {
+      if (curr.children) {
+        return {
+          ...curr,
+          children: curr.children
+            .filter((c) => c.id !== nodeId)
+            .map(deleteRecursive),
+        };
+      }
+      return curr;
+    };
+
+    const updated = deleteRecursive(chartData);
+    saveChartData(updated);
+
+    if (selectedNodeId === nodeId) {
+      setSelectedNodeId(chartData.id);
+    }
+
+    setToastMessage('Node removed');
+    setTimeout(() => setToastMessage(null), 2500);
+  };
 
   // Dismiss context menu on click or mouse down outside
   useEffect(() => {
@@ -109,101 +333,95 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   // Dynamic background styling helpers for the canvas and app
   const getSvgBackgroundClass = () => {
     switch (backgroundOption) {
-      case 'emerald':
-        return 'bg-emerald-50/30 dark:bg-zinc-950 transition-colors duration-300';
-      case 'amber':
-        return 'bg-amber-50/30 dark:bg-neutral-950 transition-colors duration-300';
-      case 'cosmic':
-        return 'bg-slate-950 transition-colors duration-300';
-      case 'plain-white':
+      case 'white':
         return 'bg-white transition-colors duration-300';
-      case 'default':
+      case 'light':
+        return 'bg-[#fcfaf7] transition-colors duration-300';
+      case 'dark':
+        return 'bg-slate-900 transition-colors duration-300';
+      case 'black':
+        return 'bg-black transition-colors duration-300';
       default:
-        return 'bg-slate-50 dark:bg-slate-950/70 transition-colors duration-300';
+        return 'bg-[#fcfaf7] transition-colors duration-300';
     }
   };
 
   const getGridColor = () => {
     switch (backgroundOption) {
-      case 'emerald':
-        return '#10b981'; // emerald-500
-      case 'amber':
-        return '#f59e0b'; // amber-500
-      case 'cosmic':
-        return '#8b5cf6'; // violet-500
-      case 'plain-white':
-        return '#94a3b8'; // slate-400 subtle grid
-      case 'default':
+      case 'white':
+        return '#cbd5e1'; // soft slate-300
+      case 'light':
+        return '#e2dbc8'; // soft pastel beige grid line
+      case 'dark':
+        return '#6366f1'; // indigo grid
+      case 'black':
+        return '#334155'; // subtle slate-700
       default:
-        return '#6366f1'; // original indigo grid
+        return '#e2dbc8';
     }
   };
 
   const getGridOpacityClass = () => {
     switch (backgroundOption) {
-      case 'emerald':
-        return 'opacity-25 dark:opacity-45';
-      case 'amber':
-        return 'opacity-25 dark:opacity-40';
-      case 'cosmic':
+      case 'white':
+        return 'opacity-20';
+      case 'light':
+        return 'opacity-30';
+      case 'dark':
+        return 'opacity-30';
+      case 'black':
         return 'opacity-40';
-      case 'plain-white':
-        return 'opacity-15'; // very soft and plain
-      case 'default':
       default:
-        return 'opacity-20 dark:opacity-40';
+        return 'opacity-30';
     }
   };
 
   const getOuterContainerClass = () => {
     switch (backgroundOption) {
-      case 'emerald':
-        return 'bg-emerald-50/5 dark:bg-zinc-950 transition-colors duration-300';
-      case 'amber':
-        return 'bg-amber-50/5 dark:bg-neutral-950 transition-colors duration-300';
-      case 'cosmic':
-        return 'bg-slate-950 transition-colors duration-300';
-      case 'plain-white':
+      case 'white':
         return 'bg-white transition-colors duration-300';
-      case 'default':
+      case 'light':
+        return 'bg-[#fcfaf7] transition-colors duration-300';
+      case 'dark':
+        return 'bg-slate-900 transition-colors duration-300';
+      case 'black':
+        return 'bg-black transition-colors duration-300';
       default:
-        return 'bg-slate-50 dark:bg-slate-950 transition-colors duration-300';
+        return 'bg-[#fcfaf7] transition-colors duration-300';
     }
   };
 
   const getSidebarClass = () => {
     switch (backgroundOption) {
-      case 'emerald':
-        return 'bg-white/95 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 transition-colors duration-300';
-      case 'amber':
-        return 'bg-white/95 dark:bg-neutral-900 border-slate-200 dark:border-neutral-800 transition-colors duration-300';
-      case 'cosmic':
-        return 'bg-slate-900/95 dark:bg-slate-900/95 border-indigo-950/40 dark:border-indigo-950/40 transition-colors duration-300';
-      case 'plain-white':
-        return 'bg-white border-slate-200 transition-colors duration-300';
-      case 'default':
+      case 'white':
+        return 'bg-white border-slate-200 text-slate-900 transition-colors duration-300';
+      case 'light':
+        return 'bg-[#fbf8f3] border-[#e8e2d8] text-stone-900 transition-colors duration-300';
+      case 'dark':
+        return 'bg-slate-900 border-slate-800 text-slate-100 transition-colors duration-300';
+      case 'black':
+        return 'bg-black border-zinc-800 text-zinc-100 transition-colors duration-300';
       default:
-        return 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 transition-colors duration-300';
+        return 'bg-[#fbf8f3] border-[#e8e2d8] text-stone-900 transition-colors duration-300';
     }
   };
 
   const getLinkColor = (targetId: string, isAssistant: boolean) => {
     const isHighlighted = isNodeHighlighted(targetId) || selectedNodeId === targetId || isLinkOnBranchPath(targetId);
-    const isDark = document.documentElement.classList.contains('dark');
-    if (backgroundOption === 'emerald') {
-      return isHighlighted ? '#10b981' : (isDark ? '#064e3b' : '#a7f3d0');
+    if (backgroundOption === 'white') {
+      return isHighlighted ? '#4f46e5' : '#cbd5e1';
     }
-    if (backgroundOption === 'amber') {
-      return isHighlighted ? '#f59e0b' : (isDark ? '#451a03' : '#fde68a');
+    if (backgroundOption === 'light') {
+      return isHighlighted ? '#4f46e5' : '#d6cebd';
     }
-    if (backgroundOption === 'cosmic') {
-      return isHighlighted ? '#a855f7' : '#312e81';
+    if (backgroundOption === 'dark') {
+      return isHighlighted ? '#818cf8' : '#334155';
     }
-    if (backgroundOption === 'plain-white') {
-      return isHighlighted ? '#0f172a' : '#cbd5e1';
+    if (backgroundOption === 'black') {
+      return isHighlighted ? '#818cf8' : '#27272a';
     }
-    // Default
-    return isHighlighted ? '#6366f1' : (isDark ? '#334155' : '#cbd5e1');
+    // Default / Light
+    return isHighlighted ? '#4f46e5' : '#d6cebd';
   };
 
   // Container sizing ref
@@ -230,9 +448,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     if (config.nodeShape === 'capsule') {
       w = 230;
       h = 80;
-    } else if (config.nodeShape === 'hexagon') {
-      w = 140;
-      h = 140;
     } else if (config.nodeShape === 'circle') {
       w = 140;
       h = 140;
@@ -276,7 +491,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
       return false;
     };
 
-    findPath(data, nodeId, path);
+    findPath(chartData, nodeId, path);
 
     if (path.length > 0) {
       setCollapsedNodeIds((prev) => {
@@ -301,9 +516,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
       }
       
       if (n.childrenLayout === 'vertical') {
-        let totalHeight = currentH;
+        let totalHeight = currentH + 8;
         children.forEach((child) => {
-          totalHeight += getSubtreeHeight(child, true); // no separation between stacked siblings
+          totalHeight += getSubtreeHeight(child, true) + 8;
         });
         return totalHeight;
       } else {
@@ -346,7 +561,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
 
     // Initialize d3 hierarchy, filtering out children for collapsed nodes
     // and filtering out assistant and vertical nodes from the standard tree layout to keep columns compact
-    const root = hierarchy<OrgChartNodeData>(data, (d) => {
+    const root = hierarchy<OrgChartNodeData>(chartData, (d) => {
       if (collapsedNodeIds.has(d.id)) {
         return null;
       }
@@ -501,9 +716,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
           const parentW = isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
 
           if (config.layout === 'vertical') {
-            currentOffset = ly + parentH; // direct touch, no gap
+            currentOffset = ly + parentH + 8;
           } else {
-            currentOffset = lx + parentW; // direct touch, no gap
+            currentOffset = lx + parentW + 8;
           }
 
           regularChildren.forEach((child) => {
@@ -511,10 +726,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
             
             if (config.layout === 'vertical') {
               const subtreeH = getSubtreeHeight(child, true);
-              currentOffset += subtreeH; // no space between stacked items
+              currentOffset += subtreeH + 8;
             } else {
               const subtreeW = getSubtreeWidth(child, true);
-              currentOffset += subtreeW; // no space between stacked items
+              currentOffset += subtreeW + 8;
             }
           });
         } else {
@@ -575,29 +790,65 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     });
   };
 
+  // Helper to calculate max levels expanded in a tree
+  const getExpandedLevels = (node: OrgChartNodeData, collapsedSet: Set<string>): number => {
+    if (collapsedSet.has(node.id) || !node.children || node.children.length === 0) {
+      return 1;
+    }
+    let maxChildDepth = 0;
+    for (const child of node.children) {
+      const depth = getExpandedLevels(child, collapsedSet);
+      if (depth > maxChildDepth) maxChildDepth = depth;
+    }
+    return 1 + maxChildDepth;
+  };
+
   // Center and highlight a specific node on screen
   const handleCenterOnNode = (nodeId: string) => {
-    const targetNode = layoutNodes.find((n) => n.id === nodeId);
+    let targetNode = layoutNodes.find((n) => n.id === nodeId);
+    if (!targetNode) {
+      targetNode = layoutNodes.find((n) => n.id === chartData.id) || layoutNodes[0];
+    }
     if (!targetNode) return;
 
-    const scale = Math.max(0.85, zoomState.scale); // ensure highly visible and comfortable scale
+    const expandedLevels = getExpandedLevels(chartData, collapsedNodeIds);
+    const scale = expandedLevels >= 3 ? 0.5 : 0.85;
+
     const nodeW = targetNode.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
     const nodeH = targetNode.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
 
     // Check if selecting the top node (the root node of the dataset)
-    const isTopNode = nodeId === data.id;
+    const isTopNode =
+      targetNode.id === chartData.id ||
+      targetNode.id === data.id ||
+      targetNode.id === 'org-root' ||
+      targetNode.id === 'treasury-root' ||
+      (layoutNodes.length > 0 && targetNode.id === layoutNodes[0].id);
 
     let targetX = 0;
     let targetY = 0;
 
-    if (isTopNode) {
-      // Centered horizontally, but at the top center of the screen
-      targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
-      targetY = 80 - targetNode.y * scale;
+    if (config.layout === 'vertical') {
+      if (isTopNode) {
+        // Top node centered horizontally at top middle of screen
+        targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
+        targetY = 80 - targetNode.y * scale;
+      } else {
+        // Other nodes centered in middle middle of viewport
+        targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
+        targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
+      }
     } else {
-      // Centered perfectly on screen
-      targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
-      targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
+      // Horizontal (Left-Right) layout orientation
+      if (isTopNode) {
+        // Top level node appears in left middle if selected
+        targetX = 100 - targetNode.x * scale;
+        targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
+      } else {
+        // Other nodes appear in middle middle if selected
+        targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
+        targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
+      }
     }
 
     setZoomState({
@@ -607,14 +858,14 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
     });
   };
 
-  // On first load, perform initial layout fit-to-screen
+  // On first load, dataset change, layout orientation, or selection change: center active node
   useEffect(() => {
-    // Small delay to ensure client bounding rect finishes computing
+    const targetId = selectedNodeId || chartData.id;
     const timer = setTimeout(() => {
-      handleFitToScreen();
-    }, 100);
+      handleCenterOnNode(targetId);
+    }, 80);
     return () => clearTimeout(timer);
-  }, [dimensions.width, dimensions.height, config.layout]);
+  }, [dimensions.width, dimensions.height, config.layout, chartData.id, selectedNodeId, collapsedNodeIds, layoutNodes]);
 
   // Mouse wheel zoom centered under cursor
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -699,9 +950,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
         n.children.forEach(traverse);
       }
     };
-    traverse(data);
+    traverse(chartData);
     return list;
-  }, [data]);
+  }, [chartData]);
 
   // Dynamic filter search results
   const filteredResults = useMemo(() => {
@@ -768,23 +1019,63 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
       currentPath.pop();
       return false;
     };
-    findPath(data, selectedNodeId, path);
+    findPath(chartData, selectedNodeId, path);
     return path;
-  }, [selectedNodeId, data]);
+  }, [selectedNodeId, chartData]);
 
-  // Check if a node is part of the active selected node's branch path
+  // All descendant node IDs of the currently selected node
+  const selectedNodeDescendantIds = useMemo(() => {
+    if (!selectedNodeId) return new Set<string>();
+    const descendantIds = new Set<string>();
+
+    const collectDescendants = (node: OrgChartNodeData) => {
+      if (node.children) {
+        for (const child of node.children) {
+          descendantIds.add(child.id);
+          // Recursively collect children if not collapsed
+          if (!collapsedNodeIds.has(child.id)) {
+            collectDescendants(child);
+          }
+        }
+      }
+    };
+
+    // Find selected node in tree data
+    const findSelected = (node: OrgChartNodeData): boolean => {
+      if (node.id === selectedNodeId) {
+        collectDescendants(node);
+        return true;
+      }
+      if (node.children) {
+        for (const child of node.children) {
+          if (findSelected(child)) return true;
+        }
+      }
+      return false;
+    };
+
+    findSelected(chartData);
+    return descendantIds;
+  }, [selectedNodeId, chartData, collapsedNodeIds]);
+
+  // Check if a node is part of the active selected node's branch path (or its visible children/descendants)
   const isNodeOnBranchPath = (nodeId: string) => {
     if (!selectedNodeId) return false;
-    return structuralPath.some((n) => n.id === nodeId);
+    return structuralPath.some((n) => n.id === nodeId) || selectedNodeDescendantIds.has(nodeId);
   };
 
-  // Check if a link is part of the active selected node's branch path
+  // Check if a link is part of the active selected node's branch path (or links to visible children/descendants)
   const isLinkOnBranchPath = (targetId: string) => {
     if (!selectedNodeId) return false;
-    return structuralPath.some((n) => n.id === targetId);
+    return structuralPath.some((n) => n.id === targetId) || selectedNodeDescendantIds.has(targetId);
   };
 
-  const hasActiveSelection = !!(selectedNodeId && selectedNodeId !== 'org-root');
+  const hasActiveSelection = !!(
+    selectedNodeId &&
+    selectedNodeId !== chartData.id &&
+    selectedNodeId !== data.id &&
+    selectedNodeId !== 'org-root'
+  );
 
   // Expand / Collapse All Utilities
   const handleExpandAll = () => {
@@ -1068,17 +1359,17 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
           const ctx = canvas.getContext('2d');
           
           if (ctx) {
-            // Apply background color to canvas (light or dark mode / custom background option)
-            let canvasBg = '#f8fafc'; // Default light slate-50
+            // Apply background color to canvas
+            let canvasBg = '#f8fafc';
             const isDark = document.documentElement.classList.contains('dark');
-            if (backgroundOption === 'emerald') {
-              canvasBg = isDark ? '#091e15' : '#f0fdf4';
-            } else if (backgroundOption === 'amber') {
-              canvasBg = isDark ? '#1c0d02' : '#fdfbeb';
-            } else if (backgroundOption === 'cosmic') {
-              canvasBg = '#020617';
+            if (backgroundOption === 'white') {
+              canvasBg = '#ffffff';
+            } else if (backgroundOption === 'dark') {
+              canvasBg = '#0f172a';
+            } else if (backgroundOption === 'black') {
+              canvasBg = '#000000';
             } else {
-              canvasBg = isDark ? '#020617' : '#f8fafc'; // slate-950 or slate-50
+              canvasBg = isDark ? '#020617' : '#f8fafc';
             }
             ctx.fillStyle = canvasBg;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1119,148 +1410,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
   return (
     <div className={`w-full h-full flex flex-col lg:flex-row overflow-hidden relative ${getOuterContainerClass()}`} id="org-chart-main">
       
-      {/* 1. Left Sidebar: Library Customizer */}
-      <div className={`w-full lg:w-[300px] border-b lg:border-b-0 lg:border-r flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-sm z-10 no-scrollbar ${getSidebarClass()}`}>
-        <div className="p-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2 mb-3">
-            <Settings className="w-4 h-4 text-indigo-500" />
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-              Library Customizer
-            </h3>
-          </div>
-
-          <div className="space-y-4">
-            {/* Shape Customizer */}
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Node Shape
-              </label>
-              <select
-                value={config.nodeShape}
-                onChange={(e) => setConfig((prev) => ({ ...prev, nodeShape: e.target.value as NodeShape }))}
-                className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-indigo-500"
-              >
-                <option value="card">Modern Card</option>
-                <option value="capsule">Pill Capsule</option>
-                <option value="hexagon">Futuristic Hex</option>
-                <option value="circle">Full Circle</option>
-                <option value="minimal">Minimalist Border</option>
-              </select>
-            </div>
-
-            {/* Link Customizer */}
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Connector Lines
-              </label>
-              <select
-                value={config.linkType}
-                onChange={(e) => setConfig((prev) => ({ ...prev, linkType: e.target.value as LinkType }))}
-                className="w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-2 font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-indigo-500"
-              >
-                <option value="bezier">Cubic Bezier</option>
-                <option value="step">Orthogonal Step</option>
-                <option value="straight">Direct Diagonal</option>
-              </select>
-            </div>
-
-            {/* Spatials adjust sliders (advanced) */}
-            <div className="space-y-3.5 pt-1">
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px] text-slate-500">
-                  <span className="font-semibold">Vertical Separation</span>
-                  <span>{config.verticalSpacing}px</span>
-                </div>
-                <input
-                  type="range"
-                  min="50"
-                  max="150"
-                  value={config.verticalSpacing}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, verticalSpacing: Number(e.target.value) }))}
-                  className="w-full accent-indigo-500 h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-[10px] text-slate-500">
-                  <span className="font-semibold">Horizontal Separation</span>
-                  <span>{config.horizontalSpacing}px</span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="120"
-                  value={config.horizontalSpacing}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, horizontalSpacing: Number(e.target.value) }))}
-                  className="w-full accent-indigo-500 h-1 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {/* Visual Theme customizer */}
-            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                Visual Theme
-              </label>
-              <div className="grid grid-cols-2 gap-1 bg-slate-50 dark:bg-slate-800/40 p-1 rounded-xl border border-slate-150 dark:border-slate-800">
-                <button
-                  onClick={() => setBackgroundOption('default')}
-                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
-                    backgroundOption === 'default'
-                      ? 'bg-white dark:bg-slate-800 shadow-sm text-indigo-600 dark:text-indigo-400'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                  }`}
-                >
-                  Slate Default
-                </button>
-                <button
-                  onClick={() => setBackgroundOption('emerald')}
-                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
-                    backgroundOption === 'emerald'
-                      ? 'bg-white dark:bg-slate-800 shadow-sm text-emerald-600 dark:text-emerald-400'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                  }`}
-                >
-                  Emerald Wood
-                </button>
-                <button
-                  onClick={() => setBackgroundOption('amber')}
-                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
-                    backgroundOption === 'amber'
-                      ? 'bg-white dark:bg-slate-800 shadow-sm text-amber-600 dark:text-amber-400'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                  }`}
-                >
-                  Amber Spice
-                </button>
-                <button
-                  onClick={() => setBackgroundOption('cosmic')}
-                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all ${
-                    backgroundOption === 'cosmic'
-                      ? 'bg-white dark:bg-slate-800 shadow-sm text-purple-600 dark:text-purple-400'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                  }`}
-                >
-                  Deep Cosmic
-                </button>
-                <button
-                  onClick={() => setBackgroundOption('plain-white')}
-                  className={`text-[10px] py-1 px-1 rounded-lg font-bold transition-all col-span-2 ${
-                    backgroundOption === 'plain-white'
-                      ? 'bg-white dark:bg-slate-800 shadow-sm text-slate-800 dark:text-white'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-                  }`}
-                >
-                  Plain White (Light)
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Main Interaction Screen */}
-      <div className="flex-1 flex flex-col relative h-[60vh] lg:h-full overflow-hidden select-none" ref={containerRef}>
+      {/* Main Interaction Screen */}
+      <div className="flex-1 flex flex-col relative h-full overflow-hidden select-none" ref={containerRef}>
         
         {/* Navigation / Floating Controls Over Canvas */}
         <div className="absolute top-4 left-4 right-4 z-10 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between interactive-control">
@@ -1344,16 +1495,37 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
             >
               Collapse All
             </button>
+            <button
+              onClick={handleResetDataset}
+              className="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
+              title="Reset chart back to default dataset (clears custom edits)"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+              Reset
+            </button>
 
             <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1" />
 
             <button
-              onClick={() => setIsRightSidebarCollapsed(!isRightSidebarCollapsed)}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-850"
-              title="Toggle Right Sidebar"
+              onClick={() => {
+                const parentToUse = selectedNodeFull || chartData;
+                setNewNodeForm({
+                  name: '',
+                  role: '',
+                  type: 'person',
+                  email: '',
+                  location: '',
+                  bio: '',
+                  departmentColor: '#3b82f6',
+                  notes: '',
+                });
+                setAddNodeParent(parentToUse);
+              }}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors flex items-center gap-1 shadow-xs"
+              title="Add a new node to the chart"
             >
-              <User className="w-3.5 h-3.5 text-indigo-500" />
-              {isRightSidebarCollapsed ? 'Show Details' : 'Hide Details'}
+              <Plus className="w-3.5 h-3.5" />
+              Add Node
             </button>
           </div>
         </div>
@@ -1491,7 +1663,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                   onClickNode={(n) => {
                     setSelectedNodeId(n.id);
                     setIsRightSidebarCollapsed(false);
-                    handleCenterOnNode(n.id);
+                    setTimeout(() => {
+                      handleCenterOnNode(n.id);
+                    }, 80);
                   }}
                   onContextMenuNode={(e, n) => {
                     setContextMenu({
@@ -1596,7 +1770,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                     )}
 
                     <div className="min-w-0 flex-1">
-                      <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 leading-tight">
+                      <h2 className={`text-lg font-bold leading-tight ${backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-100' : 'text-slate-900'}`}>
                         {selectedNodeFull.name}
                       </h2>
                       <p className="text-xs font-semibold text-indigo-500 dark:text-indigo-400 mt-1 flex items-center gap-1">
@@ -1616,6 +1790,106 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                         </p>
                       )}
                     </div>
+                  </div>
+
+                  {/* Quick Action Bar for selected node */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        setNewNodeForm({
+                          name: '',
+                          role: '',
+                          type: 'person',
+                          email: '',
+                          location: '',
+                          bio: '',
+                          departmentColor: '#3b82f6',
+                          notes: '',
+                        });
+                        setAddNodeParent(selectedNodeFull);
+                      }}
+                      className="flex-1 py-1.5 px-3 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/60 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Direct Report
+                    </button>
+
+                    {selectedNodeFull.id !== chartData.id && (
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`Are you sure you want to delete "${selectedNodeFull.name}"?`)) {
+                            handleDeleteNode(selectedNodeFull.id);
+                          }
+                        }}
+                        className="py-1.5 px-2.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors"
+                        title="Delete this node and remove from chart"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Notes & Annotations Card */}
+                  <div className="space-y-2 bg-amber-50/80 dark:bg-amber-950/20 p-3.5 rounded-xl border border-amber-200/80 dark:border-amber-900/40">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-amber-500" />
+                        Notes & Annotations
+                      </h4>
+                      {!isEditingNotes && (
+                        <button
+                          onClick={() => {
+                            setNotesInput(selectedNodeFull.notes || '');
+                            setIsEditingNotes(true);
+                          }}
+                          className="text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-1"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          {selectedNodeFull.notes ? 'Edit Note' : 'Add Note'}
+                        </button>
+                      )}
+                    </div>
+
+                    {isEditingNotes ? (
+                      <div className="space-y-2 pt-1">
+                        <textarea
+                          rows={3}
+                          value={notesInput}
+                          onChange={(e) => setNotesInput(e.target.value)}
+                          placeholder="Add personal notes, meeting summaries, or annotations..."
+                          className={`w-full text-xs p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/60 ${backgroundOption === 'dark' || backgroundOption === 'black' ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-800'} focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none`}
+                        />
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setIsEditingNotes(false)}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            onClick={() => {
+                              handleSaveNodeNotes(selectedNodeFull.id, notesInput);
+                              setIsEditingNotes(false);
+                            }}
+                            className="px-3 py-1 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg shadow-xs flex items-center gap-1"
+                          >
+                            <Save className="w-3 h-3" />
+                            Save Note
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className={`text-xs ${backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-300' : 'text-slate-800'} leading-relaxed font-normal italic`}>
+                        {selectedNodeFull.notes ? (
+                          selectedNodeFull.notes
+                        ) : (
+                          <span className="text-slate-400 not-italic">
+                            No notes attached to this node yet. Click &quot;Add Note&quot; to attach notes.
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </div>
 
                   {/* Biography / Description Section */}
@@ -1787,7 +2061,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
           </div>
 
           <div className="space-y-0.5">
-            {/* View Details */}
+            {/* Inspect Details */}
             <button
               onClick={() => {
                 setSelectedNodeId(contextMenu.node.id);
@@ -1798,6 +2072,29 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
             >
               <Eye className="w-3.5 h-3.5 text-slate-400" />
               <span>Inspect Profile Details</span>
+            </button>
+
+            {/* Add Sub-node */}
+            <button
+              onClick={() => {
+                const targetNode = contextMenu.node;
+                setNewNodeForm({
+                  name: '',
+                  role: '',
+                  type: 'person',
+                  email: '',
+                  location: '',
+                  bio: '',
+                  departmentColor: '#3b82f6',
+                  notes: '',
+                });
+                setAddNodeParent(targetNode);
+                setContextMenu(null);
+              }}
+              className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-2 transition-colors text-left"
+            >
+              <Plus className="w-3.5 h-3.5 text-indigo-500" />
+              <span>Add Sub-node / Direct Report</span>
             </button>
 
             {/* Direct Link */}
@@ -1853,9 +2150,198 @@ export const OrgChart: React.FC<OrgChartProps> = ({ data, version }) => {
                 </button>
               </>
             )}
+
+            {/* Delete Node (if not root) */}
+            {contextMenu.node.id !== chartData.id && (
+              <>
+                <div className="h-[1px] bg-slate-100 dark:bg-slate-900 my-1" />
+                <button
+                  onClick={() => {
+                    const targetNode = contextMenu.node;
+                    setContextMenu(null);
+                    if (window.confirm(`Are you sure you want to delete "${targetNode.name}"?`)) {
+                      handleDeleteNode(targetNode.id);
+                    }
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors text-left"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                  <span>Delete Node</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
+
+      {/* 5. Add Node Floating Dialog Modal */}
+      <AnimatePresence>
+        {addNodeParent && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 select-none">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 font-sans"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-indigo-500" />
+                    Add Direct Report / Sub-node
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Parent: <span className="font-semibold text-slate-700 dark:text-slate-300">{addNodeParent.name}</span>
+                  </p>
+                </div>
+                <button
+                  onClick={() => setAddNodeParent(null)}
+                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newNodeForm.name.trim()) return;
+                  handleAddChildNode(addNodeParent.id, newNodeForm);
+                  setAddNodeParent(null);
+                }}
+                className="space-y-3"
+              >
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Node Category
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['person', 'department', 'assistant'] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setNewNodeForm((prev) => ({ ...prev, type: t }))}
+                        className={`py-1.5 px-2 text-xs font-semibold rounded-lg border text-center capitalize transition-colors ${
+                          newNodeForm.type === t
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-600 dark:text-indigo-400'
+                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Full Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newNodeForm.name}
+                    onChange={(e) => setNewNodeForm((prev) => ({ ...prev, name: e.target.value }))}
+                    placeholder={newNodeForm.type === 'department' ? 'e.g. Quality Assurance' : 'e.g. Alex Morgan'}
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                {newNodeForm.type !== 'department' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Job Title / Role
+                    </label>
+                    <input
+                      type="text"
+                      value={newNodeForm.role}
+                      onChange={(e) => setNewNodeForm((prev) => ({ ...prev, role: e.target.value }))}
+                      placeholder="e.g. Senior Software Engineer"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
+
+                {newNodeForm.type === 'department' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Accent Color
+                    </label>
+                    <div className="flex gap-2">
+                      {['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'].map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setNewNodeForm((prev) => ({ ...prev, departmentColor: c }))}
+                          className={`w-6 h-6 rounded-full transition-transform ${newNodeForm.departmentColor === c ? 'scale-125 ring-2 ring-offset-2 ring-indigo-500' : 'hover:scale-110'}`}
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={newNodeForm.email}
+                      onChange={(e) => setNewNodeForm((prev) => ({ ...prev, email: e.target.value }))}
+                      placeholder="alex@company.com"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      value={newNodeForm.location}
+                      onChange={(e) => setNewNodeForm((prev) => ({ ...prev, location: e.target.value }))}
+                      placeholder="San Francisco, CA"
+                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    Notes / Annotations
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={newNodeForm.notes}
+                    onChange={(e) => setNewNodeForm((prev) => ({ ...prev, notes: e.target.value }))}
+                    placeholder="Attach optional initial note or comments..."
+                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setAddNodeParent(null)}
+                    className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Node
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* 5. Sleek Custom Toast Notification */}
       <AnimatePresence>

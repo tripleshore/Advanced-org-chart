@@ -95,21 +95,18 @@ export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
 
   let pathData = '';
 
-  if (isAssistantLink) {
-    // Assistant connections are always neat straight lines or step lines
-    if (layout === 'vertical') {
-      // Horizontal straight or step
-      const midX = sX + (tX - sX) / 2;
-      pathData = `M ${sX} ${sY} L ${midX} ${sY} L ${midX} ${tY} L ${tX} ${tY}`;
-    } else {
-      // Vertical straight or step
-      const midY = sY + (tY - sY) / 2;
-      pathData = `M ${sX} ${sY} L ${sX} ${midY} L ${tX} ${midY} L ${tX} ${tY}`;
-    }
-  } else if (linkType === 'straight') {
+  if (linkType === 'straight') {
     pathData = `M ${sX} ${sY} L ${tX} ${tY}`;
   } else if (linkType === 'step') {
-    if (layout === 'vertical') {
+    if (isAssistantLink) {
+      if (layout === 'vertical') {
+        const midX = sX + (tX - sX) / 2;
+        pathData = `M ${sX} ${sY} L ${midX} ${sY} L ${midX} ${tY} L ${tX} ${tY}`;
+      } else {
+        const midY = sY + (tY - sY) / 2;
+        pathData = `M ${sX} ${sY} L ${sX} ${midY} L ${tX} ${midY} L ${tX} ${tY}`;
+      }
+    } else if (layout === 'vertical') {
       const midY = sY + (tY - sY) / 2;
       pathData = `M ${sX} ${sY} L ${sX} ${midY} L ${tX} ${midY} L ${tX} ${tY}`;
     } else {
@@ -118,7 +115,17 @@ export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
     }
   } else {
     // default 'bezier'
-    if (layout === 'vertical') {
+    if (isAssistantLink) {
+      if (layout === 'vertical') {
+        const cp1X = sX + (tX - sX) / 2;
+        const cp2X = sX + (tX - sX) / 2;
+        pathData = `M ${sX} ${sY} C ${cp1X} ${sY}, ${cp2X} ${tY}, ${tX} ${tY}`;
+      } else {
+        const cp1Y = sY + (tY - sY) / 2;
+        const cp2Y = sY + (tY - sY) / 2;
+        pathData = `M ${sX} ${sY} C ${sX} ${cp1Y}, ${tX} ${cp2Y}, ${tX} ${tY}`;
+      }
+    } else if (layout === 'vertical') {
       const cp1Y = sY + (tY - sY) / 2;
       const cp2Y = sY + (tY - sY) / 2;
       pathData = `M ${sX} ${sY} C ${sX} ${cp1Y}, ${tX} ${cp2Y}, ${tX} ${tY}`;

@@ -5,7 +5,7 @@
 
 import React from 'react';
 import { motion } from 'motion/react';
-import { Building2, Layers, Briefcase, Mail, MapPin, Plus, Minus, ShieldCheck, HelpCircle } from 'lucide-react';
+import { Building2, Layers, Briefcase, Mail, MapPin, Plus, Minus, HelpCircle, FileText } from 'lucide-react';
 import { OrgChartNodeData, NodeShape, ChartLayout } from './types';
 
 interface OrgChartNodeProps {
@@ -23,7 +23,7 @@ interface OrgChartNodeProps {
   onToggleCollapse: (id: string) => void;
   onClickNode: (node: OrgChartNodeData) => void;
   onContextMenuNode?: (e: React.MouseEvent, node: OrgChartNodeData) => void;
-  theme?: 'default' | 'emerald' | 'amber' | 'cosmic' | 'plain-white';
+  theme?: 'white' | 'light' | 'dark' | 'black';
   isVerticalChild?: boolean;
   isDimmed?: boolean;
 }
@@ -43,7 +43,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   onToggleCollapse,
   onClickNode,
   onContextMenuNode,
-  theme = 'default',
+  theme = 'light',
   isVerticalChild = false,
   isDimmed = false,
 }) => {
@@ -71,81 +71,59 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   // Helper to retrieve theme colors for nodes
   const getThemeColors = () => {
     const originalAccent = node.departmentColor || '#6366f1';
-    if (theme === 'default') {
-      return {
-        nodeBg: 'bg-white dark:bg-slate-900',
-        borderClass: 'border-slate-200 dark:border-slate-800',
-        textClass: 'text-slate-800 dark:text-slate-100',
-        roleClass: 'text-slate-500 dark:text-slate-400',
-        footerBg: 'bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800',
-        accent: originalAccent,
-        badgeBg: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
-      };
-    }
-    if (theme === 'emerald') {
-      let accent = '#10b981'; // emerald-500
-      if (isOrg) accent = '#047857'; // emerald-700
-      if (isDept) accent = '#059669'; // emerald-600
-      if (isPerson) accent = '#34d399'; // emerald-400
-      return {
-        nodeBg: 'bg-emerald-50/5 dark:bg-zinc-900',
-        borderClass: 'border-emerald-100/30 dark:border-zinc-800/60',
-        textClass: 'text-slate-800 dark:text-emerald-100',
-        roleClass: 'text-emerald-600/85 dark:text-emerald-400',
-        footerBg: 'bg-emerald-50/20 dark:bg-zinc-800/30 border-t border-emerald-100/10 dark:border-zinc-800/40',
-        accent,
-        badgeBg: 'bg-emerald-100/30 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300',
-      };
-    }
-    if (theme === 'amber') {
-      let accent = '#d97706'; // amber-600
-      if (isOrg) accent = '#7c2d12'; // orange-900
-      if (isDept) accent = '#9a3412'; // orange-800
-      if (isPerson) accent = '#ea580c'; // orange-600
-      return {
-        nodeBg: 'bg-amber-50/5 dark:bg-neutral-900',
-        borderClass: 'border-amber-200/30 dark:border-neutral-800/60',
-        textClass: 'text-stone-900 dark:text-amber-100',
-        roleClass: 'text-stone-600/85 dark:text-amber-400/80',
-        footerBg: 'bg-amber-100/10 dark:bg-neutral-850/20 border-t border-amber-200/10 dark:border-neutral-800/40',
-        accent,
-        badgeBg: 'bg-amber-100/30 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300',
-      };
-    }
-    if (theme === 'cosmic') {
-      let accent = '#a855f7'; // purple-500
-      if (isOrg) accent = '#ec4899'; // pink-500
-      if (isDept) accent = '#8b5cf6'; // violet-500
-      if (isPerson) accent = '#3b82f6'; // blue-500
-      return {
-        nodeBg: 'bg-slate-900/90',
-        borderClass: 'border-indigo-500/20',
-        textClass: 'text-slate-100',
-        roleClass: 'text-indigo-400',
-        footerBg: 'bg-slate-950/60 border-t border-indigo-500/10',
-        accent,
-        badgeBg: 'bg-indigo-950/40 text-indigo-300 border border-indigo-500/20',
-      };
-    }
-    if (theme === 'plain-white') {
+    if (theme === 'white') {
       return {
         nodeBg: 'bg-white',
         borderClass: 'border-slate-300 shadow-sm',
         textClass: 'text-slate-900',
         roleClass: 'text-slate-600',
-        footerBg: 'bg-slate-50 border-t border-slate-150',
+        footerBg: 'bg-slate-50 border-t border-slate-200',
         accent: originalAccent,
         badgeBg: 'bg-slate-100 text-slate-800 border border-slate-200',
       };
     }
+    if (theme === 'light') {
+      return {
+        nodeBg: 'bg-[#fffdfa]',
+        borderClass: 'border-[#e8e2d8] shadow-sm',
+        textClass: 'text-stone-900',
+        roleClass: 'text-stone-600',
+        footerBg: 'bg-[#f7f3ec] border-t border-[#e8e2d8]',
+        accent: originalAccent,
+        badgeBg: 'bg-[#ede7dd] text-stone-800 border border-[#dfd7c9]',
+      };
+    }
+    if (theme === 'dark') {
+      return {
+        nodeBg: 'bg-slate-900',
+        borderClass: 'border-slate-800',
+        textClass: 'text-slate-100',
+        roleClass: 'text-slate-400',
+        footerBg: 'bg-slate-950/60 border-t border-slate-800',
+        accent: originalAccent,
+        badgeBg: 'bg-slate-800 text-slate-200',
+      };
+    }
+    if (theme === 'black') {
+      return {
+        nodeBg: 'bg-zinc-950',
+        borderClass: 'border-zinc-800',
+        textClass: 'text-zinc-100',
+        roleClass: 'text-zinc-400',
+        footerBg: 'bg-zinc-900/60 border-t border-zinc-800',
+        accent: originalAccent,
+        badgeBg: 'bg-zinc-900 text-zinc-200',
+      };
+    }
+    // Default / Light
     return {
-      nodeBg: 'bg-white dark:bg-slate-900',
-      borderClass: 'border-slate-200 dark:border-slate-800',
-      textClass: 'text-slate-800 dark:text-slate-100',
-      roleClass: 'text-slate-500 dark:text-slate-400',
-      footerBg: 'bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800',
+      nodeBg: 'bg-[#fffdfa]',
+      borderClass: 'border-[#e8e2d8] shadow-sm',
+      textClass: 'text-stone-900',
+      roleClass: 'text-stone-600',
+      footerBg: 'bg-[#f7f3ec] border-t border-[#e8e2d8]',
       accent: originalAccent,
-      badgeBg: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300',
+      badgeBg: 'bg-[#ede7dd] text-stone-800 border border-[#dfd7c9]',
     };
   };
 
@@ -175,7 +153,15 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         className={`w-full h-full ${nodeBg} border ${borderClass} ${isVerticalChild ? 'rounded-none border-t-0' : 'rounded-xl'} relative overflow-hidden flex flex-col justify-between transition-all duration-300 ${ringColor}`}
         style={{ borderLeft: `5px solid ${accentColor}` }}
       >
-        <div className={`${isVerticalChild ? 'p-1.5 gap-2' : 'p-3 gap-2.5'} flex items-start`}>
+        <div className={`${isVerticalChild ? 'p-1.5 gap-2' : 'p-3 gap-2.5'} flex items-start relative`}>
+          {node.notes && (
+            <div
+              className="absolute top-1.5 right-1.5 p-1 bg-amber-500/15 dark:bg-amber-400/20 text-amber-600 dark:text-amber-400 rounded-md border border-amber-500/30 flex items-center justify-center shadow-xs"
+              title="Has attached note"
+            >
+              <FileText className="w-3 h-3" />
+            </div>
+          )}
           {/* Avatar / Icon Container */}
           {isPerson ? (
             node.avatar ? (
@@ -205,10 +191,9 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
           {/* Name & Role */}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1">
-              <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-semibold truncate ${textClass}`} title={node.name}>
+              <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-semibold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
                 {node.name}
               </h4>
-              {isOrg && <ShieldCheck className="w-4 h-4 text-indigo-500 flex-shrink-0" />}
             </div>
             {isPerson && (
               <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium flex items-center gap-1 mt-0.5 truncate ${roleClass}`}>
@@ -222,7 +207,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             )}
             {isOrg && (
               <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium mt-0.5 ${roleClass}`}>
-                Organization Root
+                {node.role || 'Organization'}
               </p>
             )}
           </div>
@@ -304,11 +289,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         )}
 
         <div className={`flex-1 min-w-0 ${hasChildren ? 'pr-12' : 'pr-2'}`}>
-          <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-bold truncate ${textClass}`} title={node.name}>
+          <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-bold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
             {node.name}
           </h4>
           <p className={`${isVerticalChild ? 'text-[10px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}>
-            {isPerson ? node.role : isDept ? 'Department' : 'Organization'}
+            {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
           </p>
         </div>
 
@@ -328,80 +313,6 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             </span>
           </div>
         )}
-      </div>
-    );
-  };
-
-  const renderHexagonShape = () => {
-    const hexBgColor = theme === 'plain-white' ? '#ffffff' : (theme === 'emerald' ? '#064e3b' : theme === 'amber' ? '#451a03' : theme === 'cosmic' ? '#0f052d' : (isOrg ? '#1e1b4b' : isDept ? '#0f172a' : '#1e293b'));
-    return (
-      <div className={`w-full h-full relative p-0.5 flex items-center justify-center cursor-pointer ${ringColor} rounded-3xl transition-all duration-300`}>
-        {/* SVG Wrapper to construct perfect scalable CSS-clipped Hexagon */}
-        <div
-          className={`w-full h-full flex flex-col items-center justify-center p-3 relative ${theme === 'plain-white' ? 'text-slate-800' : 'text-white'}`}
-          style={{
-            clipPath: 'polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)',
-            backgroundColor: hexBgColor,
-            border: `2px solid ${accentColor}`,
-          }}
-        >
-          {/* Accent light on top hex edge */}
-          <div
-            className="absolute top-0 left-0 right-0 h-1"
-            style={{ backgroundColor: accentColor }}
-          />
-
-          {isPerson ? (
-            node.avatar ? (
-              <img
-                src={node.avatar}
-                alt={node.name}
-                className={`w-10 h-10 rounded-full object-cover border-2 flex-shrink-0 mb-1 ${theme === 'plain-white' ? 'border-slate-200' : 'border-slate-700'}`}
-              />
-            ) : (
-              <div
-                className={`w-10 h-10 rounded-full bg-gradient-to-br ${getAvatarBg(
-                  node.name
-                )} text-white flex items-center justify-center font-bold text-xs border-2 flex-shrink-0 mb-1 ${theme === 'plain-white' ? 'border-slate-200' : 'border-slate-700'}`}
-              >
-                {getInitials(node.name)}
-              </div>
-            )
-          ) : (
-            <div
-              className="w-10 h-10 rounded-full flex items-center justify-center text-white mb-1"
-              style={{ backgroundColor: accentColor }}
-            >
-              {isOrg ? <Building2 className="w-5 h-5" /> : <Layers className="w-5 h-5" />}
-            </div>
-          )}
-
-          <div className="text-center w-full px-1">
-            <h4 className={`text-[11px] font-bold truncate line-clamp-1 ${theme === 'plain-white' ? 'text-slate-800' : 'text-slate-100'}`} title={node.name}>
-              {node.name.split(' ')[0]} {/* short first name for hexagons */}
-            </h4>
-            <p className={`text-[9px] truncate line-clamp-1 ${theme === 'plain-white' ? 'text-slate-500' : 'text-slate-400'}`}>
-              {isPerson ? node.role?.split(' ')[0] : isDept ? 'Dept' : 'Org'}
-            </p>
-          </div>
-
-          {hasChildren && node.children && (
-            <div
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleCollapse(node.id);
-              }}
-              className={`absolute right-4 bottom-2 flex items-center gap-1 px-1.5 py-0.5 rounded-full font-bold border cursor-pointer hover:scale-105 active:scale-95 transition-all text-[8px] bg-slate-900/95 dark:bg-slate-900 text-white border-slate-700`}
-            >
-              <span className="font-extrabold text-indigo-400">
-                {isCollapsed ? '+' : '−'}
-              </span>
-              <span>
-                {node.children.length}
-              </span>
-            </div>
-          )}
-        </div>
       </div>
     );
   };
@@ -438,11 +349,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         )}
 
         <div className="w-full px-1.5">
-          <h4 className={`${isVerticalChild ? 'text-[10px]' : 'text-xs'} font-bold truncate ${textClass}`} title={node.name}>
+          <h4 className={`${isVerticalChild ? 'text-[10px]' : 'text-xs'} font-bold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
             {node.name}
           </h4>
           <p className={`${isVerticalChild ? 'text-[8px]' : 'text-[9px]'} truncate ${roleClass}`}>
-            {isPerson ? node.role : isDept ? 'Department' : 'Org'}
+            {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
           </p>
         </div>
 
@@ -469,38 +380,35 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   const renderMinimalShape = () => {
     return (
       <div
-        className={`w-full h-full ${nodeBg} border-b-2 ${isVerticalChild ? 'p-1.5' : 'p-3'} flex flex-col justify-between transition-all duration-300 hover:opacity-90 ${ringColor}`}
+        className={`w-full h-full ${nodeBg} border-b-2 ${isVerticalChild ? 'p-1.5' : 'p-2.5'} flex flex-col justify-between transition-all duration-300 hover:opacity-90 ${ringColor} rounded-sm shadow-2xs`}
         style={{ borderBottomColor: accentColor }}
       >
         <div className="flex justify-between items-start">
-          <div className="min-w-0">
-            <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-bold truncate ${textClass}`} title={node.name}>
+          <div className="min-w-0 pr-1">
+            <h4 className={`${isVerticalChild ? 'text-[11px]' : 'text-xs'} font-bold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
               {node.name}
             </h4>
-            <p className={`${isVerticalChild ? 'text-[10px]' : 'text-xs'} font-medium ${roleClass}`}>
-              {isPerson ? node.role : isDept ? 'Department' : 'Organization'}
+            <p className={`${isVerticalChild ? 'text-[9px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}>
+              {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
             </p>
           </div>
           {isPerson && node.avatar && (
             <img
               src={node.avatar}
               alt={node.name}
-              className={`${isVerticalChild ? 'w-5 h-5' : 'w-7 h-7'} rounded-full object-cover border border-slate-200`}
+              className={`${isVerticalChild ? 'w-4 h-4' : 'w-6 h-6'} rounded-full object-cover border border-slate-200 flex-shrink-0`}
             />
           )}
         </div>
 
-        <div
-          onClick={(e) => {
-            if (hasChildren) {
+        {hasChildren && node.children && (
+          <div
+            onClick={(e) => {
               e.stopPropagation();
               onToggleCollapse(node.id);
-            }
-          }}
-          className={`flex items-center justify-between text-[10px] text-slate-400 font-mono mt-2 ${hasChildren ? 'cursor-pointer hover:text-slate-600 dark:hover:text-slate-200 transition-colors' : ''}`}
-        >
-          <span>{!isVerticalChild ? `ID: ${node.id.split('-').pop()}` : ''}</span>
-          {hasChildren && node.children && (
+            }}
+            className="flex items-center justify-end text-[10px] text-slate-400 font-mono mt-1"
+          >
             <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full font-bold border transition-transform hover:scale-105 active:scale-95 ${badgeBg}`}>
               <span className="text-[10px] leading-none font-extrabold text-indigo-500 dark:text-indigo-400">
                 {isCollapsed ? '+' : '−'}
@@ -509,8 +417,8 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
                 {node.children.length}
               </span>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -519,8 +427,6 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
     switch (shape) {
       case 'capsule':
         return renderCapsuleShape();
-      case 'hexagon':
-        return renderHexagonShape();
       case 'circle':
         return renderCircleShape();
       case 'minimal':

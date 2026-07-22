@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { OrgChart } from './components/org-chart/OrgChart';
 import { sampleOrgData, treasuryOrgData } from './components/org-chart/data';
+import { OrgChartConfig } from './components/org-chart/types';
 import { VERSION } from './constants';
 import {
   Sun,
@@ -18,14 +19,39 @@ import {
   Layers,
   Users,
   Building,
+  Building2,
+  User,
+  UserCheck,
+  Rows,
+  Info,
   ExternalLink,
-  BookOpen
+  BookOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sliders,
+  ArrowDown,
+  ArrowRight,
+  Palette
 } from 'lucide-react';
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(true);
   const [copied, setCopied] = useState(false);
   const [selectedDataset, setSelectedDataset] = useState<'novasphere' | 'treasury'>('novasphere');
+  const [isLeftSidebarCollapsed, setIsLeftSidebarCollapsed] = useState(false);
+
+  // Library Customizer State
+  const [config, setConfig] = useState<OrgChartConfig>({
+    layout: 'vertical',
+    nodeShape: 'card',
+    linkType: 'bezier',
+    showAvatars: true,
+    nodeWidth: 240,
+    nodeHeight: 120,
+    verticalSpacing: 90,
+    horizontalSpacing: 40,
+  });
+  const [backgroundOption, setBackgroundOption] = useState<'white' | 'light' | 'dark' | 'black'>('light');
 
   const activeData = selectedDataset === 'novasphere' ? sampleOrgData : treasuryOrgData;
 
@@ -114,6 +140,23 @@ export default function App() {
 
         {/* Action Widgets */}
         <div className="flex items-center gap-3">
+          {/* Left Sidebar Collapse/Expand Button */}
+          <button
+            onClick={() => setIsLeftSidebarCollapsed(!isLeftSidebarCollapsed)}
+            className="p-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold"
+            title={isLeftSidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            id="toggle-left-sidebar-btn"
+          >
+            {isLeftSidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4 text-indigo-500" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4 text-indigo-500" />
+            )}
+            <span className="hidden sm:inline">
+              {isLeftSidebarCollapsed ? "Show Sidebar" : "Hide Sidebar"}
+            </span>
+          </button>
+
           <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-500">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span> Stable v{VERSION}
           </div>
@@ -150,10 +193,27 @@ export default function App() {
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
         
         {/* Left Hand: Library Documentation & GitHub Readme Quick Setup */}
-        <div className="w-full lg:w-[320px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto p-5 space-y-6">
-          
-          {/* Section: Dataset Selector */}
-          <div className="space-y-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+        {!isLeftSidebarCollapsed && (
+          <div className="w-full lg:w-[320px] bg-white dark:bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800 flex flex-col h-auto lg:h-full overflow-y-auto p-5 space-y-6 shrink-0">
+            
+            {/* Header row with collapse button */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                Control Panel
+              </span>
+              <button
+                onClick={() => setIsLeftSidebarCollapsed(true)}
+                className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-medium"
+                title="Collapse Sidebar"
+              >
+                <PanelLeftClose className="w-3.5 h-3.5" />
+                <span>Collapse</span>
+              </button>
+            </div>
+
+            {/* Section: Dataset Selector */}
+            <div className="space-y-2 pb-4 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-indigo-500" />
               Chart Preset
@@ -187,6 +247,178 @@ export default function App() {
                 ? 'Standard corporate structure with balanced horizontal tree layout.'
                 : 'Complex government structure featuring direct advisory offices on the sides and small bureaus grouped vertically.'}
             </p>
+          </div>
+
+          {/* Section: Library Customizer */}
+          <div className="space-y-3.5 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+              <Sliders className="w-3.5 h-3.5 text-indigo-500" />
+              Library Customizer
+            </h2>
+
+            {/* Node Card Shape */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Node Card Shape
+              </label>
+              <div className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                {(['card', 'capsule', 'circle', 'minimal'] as const).map((shape) => (
+                  <button
+                    key={shape}
+                    onClick={() => setConfig(prev => ({ ...prev, nodeShape: shape }))}
+                    className={`py-1 text-[11px] font-bold capitalize rounded-lg transition-all ${
+                      config.nodeShape === shape
+                        ? 'bg-white dark:bg-slate-950 shadow-xs text-indigo-600 dark:text-indigo-400'
+                        : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    }`}
+                  >
+                    {shape}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Link Curve Style */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                Connector Style
+              </label>
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                {(['bezier', 'step', 'straight'] as const).map((link) => (
+                  <button
+                    key={link}
+                    onClick={() => setConfig(prev => ({ ...prev, linkType: link }))}
+                    className={`py-1 text-[11px] font-bold capitalize rounded-lg transition-all ${
+                      config.linkType === link
+                        ? 'bg-white dark:bg-slate-950 shadow-xs text-indigo-600 dark:text-indigo-400'
+                        : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    }`}
+                  >
+                    {link}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Color Scheme */}
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                <Palette className="w-3 h-3 text-indigo-500" />
+                Color Scheme
+              </label>
+              <div className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                {[
+                  { id: 'white', label: 'White' },
+                  { id: 'light', label: 'Light' },
+                  { id: 'dark', label: 'Dark' },
+                  { id: 'black', label: 'Black' },
+                ].map((scheme) => (
+                  <button
+                    key={scheme.id}
+                    onClick={() => setBackgroundOption(scheme.id as any)}
+                    className={`py-1 text-[10px] font-bold rounded-lg transition-all ${
+                      backgroundOption === scheme.id
+                        ? 'bg-white dark:bg-slate-950 shadow-xs text-indigo-600 dark:text-indigo-400'
+                        : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                    }`}
+                  >
+                    {scheme.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Spacing Controls */}
+            <div className="space-y-2 pt-1">
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Vertical Separation</span>
+                  <span>{config.verticalSpacing}px</span>
+                </div>
+                <input
+                  type="range"
+                  min="50"
+                  max="150"
+                  value={config.verticalSpacing}
+                  onChange={(e) => setConfig(prev => ({ ...prev, verticalSpacing: Number(e.target.value) }))}
+                  className="w-full accent-indigo-500 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Horizontal Separation</span>
+                  <span>{config.horizontalSpacing}px</span>
+                </div>
+                <input
+                  type="range"
+                  min="10"
+                  max="120"
+                  value={config.horizontalSpacing}
+                  onChange={(e) => setConfig(prev => ({ ...prev, horizontalSpacing: Number(e.target.value) }))}
+                  className="w-full accent-indigo-500 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section: Node Types Guide */}
+          <div className="space-y-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+              <Info className="w-3.5 h-3.5 text-indigo-500" />
+              Node Types Explained
+            </h2>
+            <div className="space-y-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 flex items-start gap-2.5">
+                <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">Organization</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                    Root enterprise entity or top corporate umbrella node.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 flex items-start gap-2.5">
+                <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">Department</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                    Operational divisions, branches, or functional units with customizable team colors.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 flex items-start gap-2.5">
+                <User className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">Person / Role</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                    Individual executives, managers, and employee positions complete with avatar & bio.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 flex items-start gap-2.5">
+                <UserCheck className="w-4 h-4 text-purple-600 dark:text-purple-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">Assistant Node (<code className="text-[10px] text-purple-600 dark:text-purple-400">isAssistant: true</code>)</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                    Staff or executive assistants positioned directly to the side or below a supervisor node.
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-900/40 flex items-start gap-2.5">
+                <Rows className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs">Compact Sub-nodes (<code className="text-[10px] text-amber-600 dark:text-amber-400">childrenLayout: 'vertical'</code>)</span>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                    Renders team members in a compact, smaller stacked vertical list directly below or to the side.
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Section: Overview */}
@@ -273,10 +505,18 @@ export default function App() {
           </div>
 
         </div>
+        )}
 
         {/* Right Hand: Interactive Tree Rendering Canvas */}
         <div className="flex-1 h-full min-w-0">
-          <OrgChart data={activeData} version={VERSION} />
+          <OrgChart
+            data={activeData}
+            version={VERSION}
+            config={config}
+            onConfigChange={setConfig}
+            backgroundOption={backgroundOption}
+            onBackgroundOptionChange={setBackgroundOption}
+          />
         </div>
       </div>
 
