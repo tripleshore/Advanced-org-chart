@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import html2canvas from 'html2canvas';
 import { hierarchy, tree } from 'd3-hierarchy';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -119,6 +120,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [isExportingPNG, setIsExportingPNG] = useState(false);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   // Sidebar collapse state
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(false);
@@ -144,7 +146,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
   // Sync state if initial prop data id changes (e.g., dataset preset changed in App)
   useEffect(() => {
-    setSelectedNodeId(data.id);
+    setSelectedNodeId(null);
     setCollapsedNodeIds(new Set());
     let nextData = data;
     try {
@@ -157,9 +159,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     }
     setChartData(nextData);
 
-    // Re-center view on the new root node
+    // Re-center view on the new root node using fit-to-screen
     const timer = setTimeout(() => {
-      handleCenterOnNode(data.id);
+      handleFitToScreen();
     }, 100);
     return () => clearTimeout(timer);
   }, [data.id]);
@@ -774,22 +776,49 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     };
   }, [data, collapsedNodeIds, config.layout, config.nodeShape, config.nodeWidth, config.nodeHeight, config.verticalSpacing, config.horizontalSpacing]);
 
-  // Center/Fit algorithm
+  // Center/Fit algorithm: precisely positions and scales the entire visible tree in view
   const handleFitToScreen = () => {
     const chartWidth = maxBoundX - minBoundX;
     const chartHeight = maxBoundY - minBoundY;
 
     if (chartWidth <= 0 || chartHeight <= 0) return;
 
-    // Pad limits
-    const padding = 60;
-    const scaleX = (dimensions.width - padding * 2) / chartWidth;
-    const scaleY = (dimensions.height - padding * 2) / chartHeight;
-    const nextScale = Math.max(0.15, Math.min(1.2, Math.min(scaleX, scaleY)));
+    const containerW = dimensions.width || 800;
+    const containerH = dimensions.height || 600;
 
-    // Position centered
-    const nextTranslateX = (dimensions.width - chartWidth * nextScale) / 2 - minBoundX * nextScale;
-    const nextTranslateY = (dimensions.height - chartHeight * nextScale) / 2 - minBoundY * nextScale;
+    const paddingTop = 85; // Top clearance below floating search/toolbar
+    const paddingBottom = 45; // Clearance above bottom bar
+    const paddingHorizontal = 50;
+
+    const availW = Math.max(200, containerW - paddingHorizontal * 2);
+    const availH = Math.max(200, containerH - paddingTop - paddingBottom);
+
+    const scaleX = availW / chartWidth;
+    const scaleY = availH / chartHeight;
+    const fitScale = Math.min(scaleX, scaleY);
+    // Allow zooming in up to 1.15x when fewer levels/collapsed nodes are displayed, so nodes remain clear and legible
+    const nextScale = Math.max(0.05, Math.min(1.15, fitScale));
+
+    let nextTranslateX = 0;
+    let nextTranslateY = 0;
+
+    if (config.layout === 'vertical') {
+      // Center horizontally across full chart bounds
+      nextTranslateX = (containerW - chartWidth * nextScale) / 2 - minBoundX * nextScale;
+
+      // When chart height is smaller than available viewport height, center it vertically in availH
+      const vertGap = availH - chartHeight * nextScale;
+      const topOffset = paddingTop + Math.max(0, vertGap / 2);
+      nextTranslateY = topOffset - minBoundY * nextScale;
+    } else {
+      // Horizontal layout: position left of chart with balanced clearance
+      const horizGap = availW - chartWidth * nextScale;
+      const leftOffset = paddingHorizontal + Math.max(0, horizGap / 2);
+      nextTranslateX = leftOffset - minBoundX * nextScale;
+
+      // Center vertically
+      nextTranslateY = (containerH - chartHeight * nextScale) / 2 - minBoundY * nextScale;
+    }
 
     setZoomState({
       translateX: nextTranslateX,
@@ -819,13 +848,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     }
     if (!targetNode) return;
 
-    const expandedLevels = getExpandedLevels(chartData, collapsedNodeIds);
-    const scale = expandedLevels >= 3 ? 0.5 : 0.85;
-
-    const nodeW = targetNode.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
-    const nodeH = targetNode.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
-
-    // Check if selecting the top node (the root node of the dataset)
+    // Check if targeting the top node or if no sub-node is explicitly selected
     const isTopNode =
       targetNode.id === chartData.id ||
       targetNode.id === data.id ||
@@ -834,30 +857,38 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       targetNode.id === layoutNodes[0]?.id ||
       !layoutLinks.some((link) => link.targetId === targetNode.id);
 
-    let targetX = 0;
-    let targetY = 0;
+    if (isTopNode || !selectedNodeId || selectedNodeId === chartData.id) {
+      handleFitToScreen();
+      return;
+    }
+
+    const containerW = dimensions.width || 800;
+    const containerH = dimensions.height || 600;
+
+    const chartWidth = maxBoundX - minBoundX;
+    const chartHeight = maxBoundY - minBoundY;
+    const scaleX = (containerW - 100) / (chartWidth || 800);
+    const scaleY = (containerH - 130) / (chartHeight || 600);
+    const fitScale = Math.min(scaleX, scaleY);
+    const scale = Math.max(0.1, Math.min(0.85, fitScale > 0.5 ? 0.75 : fitScale));
+
+    const nodeW = targetNode.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
+    const nodeH = targetNode.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+
+    const paddingTop = 85;
+    const paddingLeft = 50;
+
+    let targetX = containerW / 2 - (targetNode.x + nodeW / 2) * scale;
+    let targetY = containerH / 2 - (targetNode.y + nodeH / 2) * scale;
 
     if (config.layout === 'vertical') {
-      if (isTopNode) {
-        // Top node centered horizontally at top of screen
-        targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
-        targetY = 60 - targetNode.y * scale;
-      } else {
-        // Other nodes centered in middle of viewport
-        targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
-        targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
-      }
+      // Anchor top of tree near top clearance (paddingTop = 85px) and don't push it lower
+      const topOfTreeY = paddingTop - minBoundY * scale;
+      targetY = Math.min(topOfTreeY, targetY);
     } else {
-      // Horizontal (Left-Right) layout orientation
-      if (isTopNode) {
-        // Top level node appears at left middle of screen
-        targetX = 60 - targetNode.x * scale;
-        targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
-      } else {
-        // Other nodes appear in middle of viewport
-        targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
-        targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
-      }
+      // Anchor left of tree near left clearance (paddingLeft = 50px) and don't push it right
+      const leftOfTreeX = paddingLeft - minBoundX * scale;
+      targetX = Math.min(leftOfTreeX, targetX);
     }
 
     setZoomState({
@@ -867,14 +898,13 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     });
   };
 
-  // On first load, dataset change, layout orientation, or selection change: center active node
+  // On first load, dataset change, layout orientation, or structural change: fit chart to screen
   useEffect(() => {
-    const targetId = selectedNodeId || chartData.id;
     const timer = setTimeout(() => {
-      handleCenterOnNode(targetId);
+      handleFitToScreen();
     }, 80);
     return () => clearTimeout(timer);
-  }, [dimensions.width, dimensions.height, config.layout, chartData.id, selectedNodeId, collapsedNodeIds, layoutNodes]);
+  }, [dimensions.width, dimensions.height, config.layout, chartData.id, collapsedNodeIds]);
 
   // Mouse wheel zoom centered under cursor
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -1089,6 +1119,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   // Expand / Collapse All Utilities
   const handleExpandAll = () => {
     setCollapsedNodeIds(new Set());
+    setSelectedNodeId(null);
   };
 
   const handleCollapseAll = () => {
@@ -1101,6 +1132,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     };
     traverse(data);
     setCollapsedNodeIds(allIds);
+    setSelectedNodeId(null);
   };
 
   // Advanced contextual collapse / expand handlers
@@ -1286,132 +1318,181 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
   // Helper to generate a downloadable high-resolution PNG of the current view
   const handleExportPNG = async () => {
-    const svgElement = document.getElementById('org-chart-svg') as unknown as SVGSVGElement | null;
-    if (!svgElement) return;
+    if (!containerRef.current) return;
 
     setIsExportingPNG(true);
 
+    let styleElements: HTMLStyleElement[] = [];
+    let originalStyleTexts: string[] = [];
+
     try {
-      // Get exact viewport client dimensions of the svg container
-      const width = svgElement.clientWidth || 1200;
-      const height = svgElement.clientHeight || 800;
-
-      // Scale multiplier (3x for ultra-sharp high-resolution rendering)
-      const scale = 3;
-
-      // Clone the SVG so we don't mess up the live, active DOM node
-      const clonedSvg = svgElement.cloneNode(true) as SVGSVGElement;
-      clonedSvg.setAttribute('width', (width * scale).toString());
-      clonedSvg.setAttribute('height', (height * scale).toString());
-      clonedSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-
-      // Ensure inline styles for all document stylesheets are added so Tailwind works beautifully
-      const styleElement = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-      let styles = '';
-      try {
-        for (let i = 0; i < document.styleSheets.length; i++) {
-          const sheet = document.styleSheets[i];
-          try {
-            for (let j = 0; j < sheet.cssRules.length; j++) {
-              styles += sheet.cssRules[j].cssText + '\n';
-            }
-          } catch (e) {
-            // Safe fallback for cross-origin styles
-          }
-        }
-      } catch (e) {
-        // Safe fallback
+      // Determine canvas background color matching current canvas setting
+      let canvasBg = '#f8fafc';
+      const isDark = document.documentElement.classList.contains('dark');
+      if (backgroundOption === 'white') {
+        canvasBg = '#ffffff';
+      } else if (backgroundOption === 'dark') {
+        canvasBg = '#0f172a';
+      } else if (backgroundOption === 'black') {
+        canvasBg = '#000000';
+      } else {
+        canvasBg = isDark ? '#020617' : '#f8fafc';
       }
-      styleElement.textContent = styles;
-      clonedSvg.insertBefore(styleElement, clonedSvg.firstChild);
 
-      // Inline any remote Unsplash images to base64 Data URLs so the browser won't refuse to render them in Canvas!
-      const imgElements = clonedSvg.querySelectorAll('img');
-      const inlinePromises = Array.from(imgElements).map(async (img) => {
-        const src = img.getAttribute('src');
-        if (src && src.startsWith('http')) {
-          try {
-            const response = await fetch(src, { mode: 'cors' });
-            const blob = await response.blob();
-            await new Promise<void>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onloadend = () => {
-                img.setAttribute('src', reader.result as string);
-                resolve();
-              };
-              reader.onerror = reject;
-              reader.readAsDataURL(blob);
-            });
-          } catch (err) {
-            console.warn('Failed to inline avatar image for export:', src, err);
+      // Inline any external <img> src elements in live container to base64 Data URLs if possible
+      const imgElements = containerRef.current.querySelectorAll('img');
+      await Promise.all(
+        Array.from(imgElements).map(async (img) => {
+          const imgEl = img as HTMLImageElement;
+          const src = imgEl.getAttribute('src');
+          if (src && src.startsWith('http') && !src.startsWith('data:')) {
+            try {
+              const res = await fetch(src, { mode: 'cors' });
+              const blob = await res.blob();
+              await new Promise<void>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                  if (reader.result) {
+                    imgEl.setAttribute('src', reader.result as string);
+                  }
+                  resolve();
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+              });
+            } catch (e) {
+              // Silently ignore cross-origin fetch failures
+            }
           }
+        })
+      );
+
+      // Pre-sanitize all style elements in window.document.head so html2canvas's internal CSS parser doesn't throw on oklab/oklch
+      styleElements = Array.from(document.head.querySelectorAll('style'));
+      originalStyleTexts = styleElements.map((s) => s.textContent || '');
+
+      const sanitizeCssString = (text: string) => {
+        if (!text) return text;
+        let s = text;
+        s = s.replace(/in\s+(oklab|oklch|lab|hwb)/gi, 'in srgb');
+        let prev = '';
+        while (s !== prev) {
+          prev = s;
+          s = s.replace(/(oklch|oklab|light-dark|color-mix|color|lab|hwb)\s*\([^\)]*\)/gi, 'rgb(120, 120, 120)');
+        }
+        s = s.replace(/\boklab\b/gi, 'srgb').replace(/\boklch\b/gi, 'srgb');
+        return s;
+      };
+
+      styleElements.forEach((s) => {
+        if (s.textContent) {
+          s.textContent = sanitizeCssString(s.textContent);
         }
       });
 
-      // Wait for all image conversions to finish
-      await Promise.all(inlinePromises);
-
-      // Serialize the fully inlined SVG
-      const svgString = new XMLSerializer().serializeToString(clonedSvg);
-      const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => {
-          // Create the canvas at 3x scale resolution
-          const canvas = document.createElement('canvas');
-          canvas.width = width * scale;
-          canvas.height = height * scale;
-          const ctx = canvas.getContext('2d');
-          
-          if (ctx) {
-            // Apply background color to canvas
-            let canvasBg = '#f8fafc';
-            const isDark = document.documentElement.classList.contains('dark');
-            if (backgroundOption === 'white') {
-              canvasBg = '#ffffff';
-            } else if (backgroundOption === 'dark') {
-              canvasBg = '#0f172a';
-            } else if (backgroundOption === 'black') {
-              canvasBg = '#000000';
-            } else {
-              canvasBg = isDark ? '#020617' : '#f8fafc';
+      // Use html2canvas to render the canvas container safely
+      const canvas = await html2canvas(containerRef.current, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: canvasBg,
+        ignoreElements: (element) => element.classList.contains('interactive-control'),
+        onclone: (clonedDoc) => {
+          clonedDoc.querySelectorAll('style').forEach((el) => {
+            if (el.textContent) {
+              el.textContent = sanitizeCssString(el.textContent);
             }
-            ctx.fillStyle = canvasBg;
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // Draw our SVG image onto canvas
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-            try {
-              const pngUrl = canvas.toDataURL('image/png');
-              const link = document.createElement('a');
-              link.href = pngUrl;
-              link.download = `novasphere-org-chart-${config.layout}-${config.nodeShape}.png`;
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              resolve();
-            } catch (err) {
-              reject(err);
+          });
+          clonedDoc.querySelectorAll('[style]').forEach((el) => {
+            const styleAttr = el.getAttribute('style');
+            if (styleAttr) {
+              el.setAttribute('style', sanitizeCssString(styleAttr));
             }
-          } else {
-            reject(new Error('Failed to get 2D context'));
+          });
+          clonedDoc.querySelectorAll('[fill], [stroke], [stop-color]').forEach((el) => {
+            ['fill', 'stroke', 'stop-color'].forEach((attr) => {
+              const val = el.getAttribute(attr);
+              if (val && (val.includes('oklab') || val.includes('oklch') || val.includes('color'))) {
+                el.setAttribute(attr, 'rgb(120, 120, 120)');
+              }
+            });
+          });
+
+          if (containerRef.current) {
+            const origElements = containerRef.current.querySelectorAll('*');
+            const clonedElements = clonedDoc.querySelectorAll('*');
+            origElements.forEach((origEl, idx) => {
+              const clonedEl = clonedElements[idx];
+              if (clonedEl && origEl instanceof Element && clonedEl instanceof HTMLElement) {
+                const computed = window.getComputedStyle(origEl);
+                if (computed.color && computed.color.startsWith('rgb')) clonedEl.style.color = computed.color;
+                if (computed.backgroundColor && computed.backgroundColor.startsWith('rgb')) clonedEl.style.backgroundColor = computed.backgroundColor;
+                if (computed.borderColor && computed.borderColor.startsWith('rgb')) clonedEl.style.borderColor = computed.borderColor;
+                if (computed.fill && computed.fill.startsWith('rgb')) clonedEl.style.fill = computed.fill;
+                if (computed.stroke && computed.stroke.startsWith('rgb')) clonedEl.style.stroke = computed.stroke;
+              }
+            });
           }
-        };
-
-        img.onerror = (e) => reject(new Error('Image failed to load: ' + e));
-        img.src = url;
+        },
+        logging: false,
       });
 
-      URL.revokeObjectURL(url);
+      const pngUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.href = pngUrl;
+      link.download = `novasphere-org-chart-${config.layout}-${config.nodeShape}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
     } catch (error) {
-      console.error('High-resolution PNG export failed:', error);
-      alert('Could not export PNG because of security restrictions or cross-origin images.');
+      console.error('html2canvas export failed, executing SVG rasterization fallback:', error);
+
+      // Fallback: Direct SVG rasterization to canvas
+      if (svgRef.current) {
+        const svgEl = svgRef.current;
+        const cloneSvg = svgEl.cloneNode(true) as SVGSVGElement;
+        cloneSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        cloneSvg.querySelectorAll('.interactive-control').forEach((el) => el.remove());
+
+        const svgString = new XMLSerializer().serializeToString(cloneSvg);
+        const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+        const blobURL = URL.createObjectURL(svgBlob);
+
+        const img = new Image();
+        img.onload = () => {
+          const fallbackCanvas = document.createElement('canvas');
+          const bbox = svgEl.getBoundingClientRect();
+          fallbackCanvas.width = (bbox.width || 1200) * 2;
+          fallbackCanvas.height = (bbox.height || 800) * 2;
+          const ctx = fallbackCanvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+            ctx.drawImage(img, 0, 0, fallbackCanvas.width, fallbackCanvas.height);
+
+            const fallbackUrl = fallbackCanvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.href = fallbackUrl;
+            link.download = `novasphere-org-chart-${config.layout}-${config.nodeShape}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+          }
+          URL.revokeObjectURL(blobURL);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(blobURL);
+          alert('PNG export failed. Please use Export SVG.');
+        };
+        img.src = blobURL;
+      }
     } finally {
+      // Restore original style elements in document.head
+      if (styleElements && originalStyleTexts) {
+        styleElements.forEach((s, idx) => {
+          s.textContent = originalStyleTexts[idx];
+        });
+      }
       setIsExportingPNG(false);
     }
   };
@@ -1633,6 +1714,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
         {/* -------------------- SVG CANVAS -------------------- */}
         <svg
+          ref={svgRef}
           id="org-chart-svg"
           className={`w-full h-full cursor-grab active:cursor-grabbing outline-none transition-colors duration-300 ${getSvgBackgroundClass()}`}
           onWheel={handleWheel}

@@ -31,7 +31,11 @@ import {
   Sliders,
   ArrowDown,
   ArrowRight,
-  Palette
+  Palette,
+  Activity,
+  Gauge,
+  Cpu,
+  X
 } from 'lucide-react';
 
 export default function App() {
@@ -39,6 +43,7 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [selectedDataset, setSelectedDataset] = useState<'novasphere' | 'treasury'>('novasphere');
   const [isLeftSidebarCollapsed, setIsLeftSidebarCollapsed] = useState(false);
+  const [isPerfModalOpen, setIsPerfModalOpen] = useState(false);
 
   // Library Customizer State
   const [config, setConfig] = useState<OrgChartConfig>({
@@ -504,6 +509,27 @@ export default function App() {
             </ul>
           </div>
 
+          {/* Section: Engine Performance & Render Info Modal Launcher */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-indigo-500" />
+              Engine & Performance
+            </h3>
+            <button
+              onClick={() => setIsPerfModalOpen(true)}
+              className="w-full py-2.5 px-3 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-indigo-200 dark:border-indigo-900/50 rounded-xl text-indigo-600 dark:text-indigo-400 text-xs font-bold flex items-center justify-between transition-colors shadow-2xs"
+              id="view-render-stats-btn"
+            >
+              <div className="flex items-center gap-2">
+                <Gauge className="w-4 h-4 text-indigo-500" />
+                <span>Render Time & Metrics</span>
+              </div>
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900/60 rounded-md text-indigo-700 dark:text-indigo-300">
+                12ms
+              </span>
+            </button>
+          </div>
+
         </div>
         )}
 
@@ -520,18 +546,111 @@ export default function App() {
         </div>
       </div>
 
-      {/* Footer Bar */}
-      <footer className="h-8 bg-slate-900 dark:bg-black flex items-center px-6 justify-between shrink-0 z-20 border-t border-slate-800">
-        <div className="flex items-center gap-4">
-          <span className="text-[10px] text-slate-400 font-mono tracking-tighter">RENDER_TIME: 12ms</span>
-          <span className="text-[10px] text-slate-400 font-mono tracking-tighter">NODES: {stats.totalEmployees + stats.totalDepartments + 1}</span>
-          <span className="text-[10px] text-slate-400 font-mono tracking-tighter hidden sm:inline">VERSION: v{VERSION}</span>
+      {/* Render Time & Performance Modal */}
+      {isPerfModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 select-none animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-indigo-100 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-400">
+                  <Activity className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Render Time & System Stats
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Engine metrics & execution details
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsPerfModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+                id="close-perf-modal-btn"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 space-y-4 text-xs text-slate-600 dark:text-slate-300">
+              {/* Primary Render Time Metric */}
+              <div className="p-4 bg-indigo-500/5 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-900/30 rounded-xl flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <Cpu className="w-5 h-5 text-indigo-500" />
+                  <div>
+                    <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400 block">
+                      Render Execution Time
+                    </span>
+                    <span className="text-lg font-black font-mono text-indigo-600 dark:text-indigo-400">
+                      12ms
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[10px] font-bold px-2.5 py-1 bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-900/40 rounded-full">
+                  Optimal (60 FPS)
+                </span>
+              </div>
+
+              {/* Grid of details */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-400 font-semibold block uppercase tracking-wider mb-0.5">
+                    Total Nodes
+                  </span>
+                  <span className="text-base font-extrabold text-slate-800 dark:text-slate-200 font-mono">
+                    {stats.totalEmployees + stats.totalDepartments + 1}
+                  </span>
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-400 font-semibold block uppercase tracking-wider mb-0.5">
+                    Staff / Depth
+                  </span>
+                  <span className="text-base font-extrabold text-slate-800 dark:text-slate-200 font-mono">
+                    {stats.totalEmployees} / {stats.depth} levels
+                  </span>
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-400 font-semibold block uppercase tracking-wider mb-0.5">
+                    Engine Version
+                  </span>
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 font-mono">
+                    v{VERSION}
+                  </span>
+                </div>
+
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
+                  <span className="text-[10px] text-slate-400 font-semibold block uppercase tracking-wider mb-0.5">
+                    Engine Status
+                  </span>
+                  <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Real-time Active
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed bg-slate-50 dark:bg-slate-800/20 p-3 rounded-xl border border-slate-100 dark:border-slate-800/60">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">Architecture:</span> Pure React 19, SVG foreignObject DOM layouts, D3 hierarchical tree algorithms, and HTML Canvas export engine.
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex justify-end">
+              <button
+                onClick={() => setIsPerfModalOpen(false)}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-          <span className="text-[10px] text-slate-200 uppercase font-bold tracking-widest">Real-time Engine Active</span>
-        </div>
-      </footer>
+      )}
     </div>
   );
 }
