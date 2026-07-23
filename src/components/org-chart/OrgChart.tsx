@@ -40,8 +40,10 @@ import {
   FileText,
   Edit3,
   Save,
-  UserPlus
+  UserPlus,
+  FileDown
 } from 'lucide-react';
+import { downloadNodeProfilePDF } from '../../utils/pdfExport';
 import {
   OrgChartNodeData,
   NodeShape,
@@ -823,7 +825,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       targetNode.id === data.id ||
       targetNode.id === 'org-root' ||
       targetNode.id === 'treasury-root' ||
-      (layoutNodes.length > 0 && targetNode.id === layoutNodes[0].id);
+      !layoutLinks.some((link) => link.targetId === targetNode.id);
 
     let targetX = 0;
     let targetY = 0;
@@ -1696,10 +1698,27 @@ export const OrgChart: React.FC<OrgChartProps> = ({
           {/* Header with collapse button */}
           <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <User className="w-4 h-4 text-indigo-500" />
-              <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
-                Node Information
-              </h3>
+              <button
+                onClick={() => {
+                  if (selectedNodeFull) {
+                    downloadNodeProfilePDF(
+                      selectedNodeFull,
+                      selectedNodeManager?.name,
+                      selectedNodeReports
+                    );
+                  }
+                }}
+                disabled={!selectedNodeFull}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm ${
+                  backgroundOption === 'dark' || backgroundOption === 'black'
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                }`}
+                title="Save Profile as PDF"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                <span>Save Profile as PDF</span>
+              </button>
             </div>
             <button
               onClick={() => setIsRightSidebarCollapsed(true)}
@@ -1796,6 +1815,27 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
+                        if (selectedNodeFull) {
+                          downloadNodeProfilePDF(
+                            selectedNodeFull,
+                            selectedNodeManager?.name,
+                            selectedNodeReports
+                          );
+                        }
+                      }}
+                      className={`py-1.5 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                        backgroundOption === 'dark' || backgroundOption === 'black'
+                          ? 'bg-indigo-950/50 hover:bg-indigo-900/70 text-indigo-300 border-indigo-900/60'
+                          : 'bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border-indigo-200'
+                      }`}
+                      title="Save Profile as PDF"
+                    >
+                      <FileDown className="w-3.5 h-3.5" />
+                      Save PDF
+                    </button>
+
+                    <button
+                      onClick={() => {
                         setNewNodeForm({
                           name: '',
                           role: '',
@@ -1808,7 +1848,11 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                         });
                         setAddNodeParent(selectedNodeFull);
                       }}
-                      className="flex-1 py-1.5 px-3 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900/60 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      className={`flex-1 py-1.5 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                        backgroundOption === 'dark' || backgroundOption === 'black'
+                          ? 'bg-indigo-950/50 hover:bg-indigo-900/70 text-indigo-300 border-indigo-900/60'
+                          : 'bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border-indigo-200'
+                      }`}
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Add Direct Report
@@ -1821,7 +1865,11 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                             handleDeleteNode(selectedNodeFull.id);
                           }
                         }}
-                        className="py-1.5 px-2.5 bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors"
+                        className={`py-1.5 px-2.5 border rounded-xl text-xs font-bold flex items-center gap-1 transition-colors ${
+                          backgroundOption === 'dark' || backgroundOption === 'black'
+                            ? 'bg-rose-950/30 hover:bg-rose-900/50 text-rose-300 border-rose-900/50'
+                            : 'bg-rose-50 hover:bg-rose-100/80 text-rose-700 border-rose-200'
+                        }`}
                         title="Delete this node and remove from chart"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1831,9 +1879,15 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   </div>
 
                   {/* Notes & Annotations Card */}
-                  <div className="space-y-2 bg-amber-50/80 dark:bg-amber-950/20 p-3.5 rounded-xl border border-amber-200/80 dark:border-amber-900/40">
+                  <div className={`space-y-2 p-3.5 rounded-xl border ${
+                    backgroundOption === 'dark' || backgroundOption === 'black'
+                      ? 'bg-amber-950/20 border-amber-900/40'
+                      : 'bg-amber-50/90 border-amber-200'
+                  }`}>
                     <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
+                      <h4 className={`text-xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${
+                        backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-amber-400' : 'text-amber-900'
+                      }`}>
                         <FileText className="w-3.5 h-3.5 text-amber-500" />
                         Notes & Annotations
                       </h4>
@@ -1843,7 +1897,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                             setNotesInput(selectedNodeFull.notes || '');
                             setIsEditingNotes(true);
                           }}
-                          className="text-[10px] font-bold text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-1"
+                          className={`text-[10px] font-bold hover:underline flex items-center gap-1 ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-amber-400' : 'text-amber-800'
+                          }`}
                         >
                           <Edit3 className="w-3 h-3" />
                           {selectedNodeFull.notes ? 'Edit Note' : 'Add Note'}
@@ -1858,12 +1914,18 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                           value={notesInput}
                           onChange={(e) => setNotesInput(e.target.value)}
                           placeholder="Add personal notes, meeting summaries, or annotations..."
-                          className={`w-full text-xs p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/60 ${backgroundOption === 'dark' || backgroundOption === 'black' ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-800'} focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none`}
+                          className={`w-full text-xs p-2.5 rounded-lg border ${
+                            backgroundOption === 'dark' || backgroundOption === 'black'
+                              ? 'bg-slate-900 text-slate-100 border-amber-900/60'
+                              : 'bg-white text-slate-900 border-amber-200'
+                          } focus:outline-none focus:ring-2 focus:ring-amber-500 resize-none`}
                         />
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setIsEditingNotes(false)}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                            className={`px-2.5 py-1 text-[11px] font-semibold ${
+                              backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900'
+                            }`}
                           >
                             Cancel
                           </button>
@@ -1884,7 +1946,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                         {selectedNodeFull.notes ? (
                           selectedNodeFull.notes
                         ) : (
-                          <span className="text-slate-400 not-italic">
+                          <span className={backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400 not-italic' : 'text-slate-500 not-italic'}>
                             No notes attached to this node yet. Click &quot;Add Note&quot; to attach notes.
                           </span>
                         )}
@@ -1894,12 +1956,20 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
                   {/* Biography / Description Section */}
                   {selectedNodeFull.details?.bio && (
-                    <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
+                    <div className={`p-3.5 rounded-xl border ${
+                      backgroundOption === 'dark' || backgroundOption === 'black'
+                        ? 'bg-slate-800/40 border-slate-800'
+                        : 'bg-slate-100/80 border-slate-200'
+                    }`}>
+                      <h4 className={`text-xs font-bold uppercase tracking-widest mb-1.5 flex items-center gap-1.5 ${
+                        backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                      }`}>
                         <Info className="w-3.5 h-3.5 text-indigo-500" />
                         Biography
                       </h4>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed font-normal">
+                      <p className={`text-xs leading-relaxed font-normal ${
+                        backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-300' : 'text-slate-800'
+                      }`}>
                         {selectedNodeFull.details.bio}
                       </p>
                     </div>
@@ -1909,17 +1979,33 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   {selectedNodeFull.details && (selectedNodeFull.details.budget || selectedNodeFull.details.employeeCount) && (
                     <div className="grid grid-cols-2 gap-3.5">
                       {selectedNodeFull.details.employeeCount && (
-                        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Reports Count</p>
-                          <p className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
+                        <div className={`p-3 rounded-xl border ${
+                          backgroundOption === 'dark' || backgroundOption === 'black'
+                            ? 'bg-slate-800/40 border-slate-800'
+                            : 'bg-slate-100/80 border-slate-200'
+                        }`}>
+                          <p className={`text-[10px] font-bold uppercase tracking-wider ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                          }`}>Reports Count</p>
+                          <p className={`text-base font-bold mt-1 ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-100' : 'text-slate-900'
+                          }`}>
                             {selectedNodeFull.details.employeeCount} Members
                           </p>
                         </div>
                       )}
                       {selectedNodeFull.details.budget && (
-                        <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800">
-                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Allocated Budget</p>
-                          <p className="text-base font-bold text-slate-800 dark:text-slate-100 mt-1">
+                        <div className={`p-3 rounded-xl border ${
+                          backgroundOption === 'dark' || backgroundOption === 'black'
+                            ? 'bg-slate-800/40 border-slate-800'
+                            : 'bg-slate-100/80 border-slate-200'
+                        }`}>
+                          <p className={`text-[10px] font-bold uppercase tracking-wider ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                          }`}>Allocated Budget</p>
+                          <p className={`text-base font-bold mt-1 ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-100' : 'text-slate-900'
+                          }`}>
                             {selectedNodeFull.details.budget}
                           </p>
                         </div>
@@ -1930,14 +2016,20 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   {/* Skills/Competencies Tag Cloud */}
                   {selectedNodeFull.details?.skills && selectedNodeFull.details.skills.length > 0 && (
                     <div className="space-y-2">
-                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                      <h4 className={`text-xs font-bold uppercase tracking-widest ${
+                        backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                      }`}>
                         Primary Skills
                       </h4>
                       <div className="flex flex-wrap gap-1.5">
                         {selectedNodeFull.details.skills.map((skill) => (
                           <span
                             key={skill}
-                            className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/60 text-xs px-2.5 py-1 rounded-lg font-medium"
+                            className={`text-xs px-2.5 py-1 rounded-lg font-medium border ${
+                              backgroundOption === 'dark' || backgroundOption === 'black'
+                                ? 'bg-indigo-950/40 text-indigo-400 border-indigo-900/60'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            }`}
                           >
                             {skill}
                           </span>
@@ -1947,42 +2039,70 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   )}
 
                   {/* Reporting / Hierarchy Map Links */}
-                  <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                  <div className={`space-y-3 pt-3 border-t ${
+                    backgroundOption === 'dark' || backgroundOption === 'black' ? 'border-slate-800' : 'border-slate-200'
+                  }`}>
+                    <h4 className={`text-xs font-bold uppercase tracking-widest ${
+                      backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                    }`}>
                       Reporting Relationships
                     </h4>
 
                     <div className="space-y-2">
                       {/* Manager connection */}
                       {selectedNodeManager && (
-                        <div className="flex items-center justify-between p-2.5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 hover:border-indigo-400 transition-colors">
+                        <div className={`flex items-center justify-between p-2.5 rounded-xl border border-dashed transition-colors ${
+                          backgroundOption === 'dark' || backgroundOption === 'black'
+                            ? 'border-slate-800 hover:border-indigo-400 bg-slate-900/40'
+                            : 'border-slate-300 hover:border-indigo-500 bg-slate-50'
+                        }`}>
                           <div className="min-w-0">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase block leading-none">Supervised By</span>
-                            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate block mt-1">{selectedNodeManager.name}</span>
+                            <span className={`text-[10px] font-bold uppercase block leading-none ${
+                              backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-500'
+                            }`}>Supervised By</span>
+                            <span className={`text-xs font-semibold truncate block mt-1 ${
+                              backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-300' : 'text-slate-900'
+                            }`}>{selectedNodeManager.name}</span>
                           </div>
                           <button
                             onClick={() => handleSelectSearchResult(selectedNodeManager)}
-                            className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 px-2 py-1 bg-indigo-50 dark:bg-indigo-950/40 rounded-lg flex items-center gap-0.5 flex-shrink-0"
+                            className={`text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-0.5 flex-shrink-0 ${
+                              backgroundOption === 'dark' || backgroundOption === 'black'
+                                ? 'text-indigo-400 bg-indigo-950/40'
+                                : 'text-indigo-700 bg-indigo-100/80 hover:bg-indigo-200'
+                            }`}
                           >
                             Go To
                           </button>
                         </div>
                       )}
 
-                      {/* Direct reports/children connection list */}
+                      {/* Direct reports/children connection list - NO SCROLL CONTAINER */}
                       {selectedNodeReports.length > 0 && (
                         <div className="space-y-1.5">
-                          <span className="text-[10px] font-bold text-slate-400 uppercase block leading-none pb-1">Direct Reports ({selectedNodeReports.length})</span>
-                          <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
+                          <span className={`text-[10px] font-bold uppercase block leading-none pb-1 ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                          }`}>Direct Reports ({selectedNodeReports.length})</span>
+                          <div className="space-y-1">
                             {selectedNodeReports.map((report) => (
                               <div
                                 key={report.id}
-                                className="flex items-center justify-between p-2 rounded-lg bg-slate-50 dark:bg-slate-800/20 hover:bg-slate-100/50 transition-colors"
+                                className={`flex items-center justify-between p-2 rounded-lg transition-colors ${
+                                  backgroundOption === 'dark' || backgroundOption === 'black'
+                                    ? 'bg-slate-800/30 hover:bg-slate-800/60'
+                                    : 'bg-slate-100 hover:bg-slate-200/80'
+                                }`}
                               >
-                                <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate pr-2">{report.name}</span>
+                                <span className={`text-xs font-medium truncate pr-2 ${
+                                  backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-200' : 'text-slate-900'
+                                }`}>{report.name}</span>
                                 <button
                                   onClick={() => handleSelectSearchResult(report)}
-                                  className="text-[10px] font-bold text-indigo-500 hover:text-indigo-600 flex-shrink-0"
+                                  className={`text-[10px] font-bold flex-shrink-0 ${
+                                    backgroundOption === 'dark' || backgroundOption === 'black'
+                                      ? 'text-indigo-400 hover:text-indigo-300'
+                                      : 'text-indigo-600 hover:text-indigo-800'
+                                  }`}
                                 >
                                   View
                                 </button>
@@ -1996,21 +2116,35 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
                   {/* Quick Contact Box */}
                   {selectedNodeFull.type === 'person' && selectedNodeFull.details?.email && (
-                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                    <div className={`pt-4 border-t space-y-2 ${
+                      backgroundOption === 'dark' || backgroundOption === 'black' ? 'border-slate-800' : 'border-slate-200'
+                    }`}>
+                      <h4 className={`text-xs font-bold uppercase tracking-widest ${
+                        backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-600'
+                      }`}>
                         Quick Contact
                       </h4>
                       <div className="space-y-1.5">
                         <a
                           href={`mailto:${selectedNodeFull.details.email}`}
-                          className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 hover:text-indigo-500 transition-colors"
+                          className={`flex items-center gap-2 text-xs transition-colors ${
+                            backgroundOption === 'dark' || backgroundOption === 'black'
+                              ? 'text-slate-300 hover:text-indigo-400'
+                              : 'text-slate-800 hover:text-indigo-600'
+                          }`}
                         >
-                          <Mail className="w-3.5 h-3.5 text-slate-400" />
+                          <Mail className={`w-3.5 h-3.5 ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-500'
+                          }`} />
                           {selectedNodeFull.details.email}
                         </a>
                         {selectedNodeFull.details.phone && (
-                          <p className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                            <Phone className="w-3.5 h-3.5 text-slate-400" />
+                          <p className={`flex items-center gap-2 text-xs ${
+                            backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-300' : 'text-slate-800'
+                          }`}>
+                            <Phone className={`w-3.5 h-3.5 ${
+                              backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-400' : 'text-slate-500'
+                            }`} />
                             {selectedNodeFull.details.phone}
                           </p>
                         )}
@@ -2027,14 +2161,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 </div>
               )}
             </AnimatePresence>
-
-            {/* Version banner footer (bottom of inspect sidebar) */}
-            <div className="mt-8 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span>Novasphere OrgChart Engine</span>
-              <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full font-bold">
-                v{version}
-              </span>
-            </div>
           </div>
         </div>
       )}

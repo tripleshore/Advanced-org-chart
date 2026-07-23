@@ -274,7 +274,7 @@ export const sampleOrgData: OrgChartNodeData = {
 export const treasuryOrgData: OrgChartNodeData = {
   id: 'treasury-root',
   name: 'Department of the Treasury',
-  role: 'Secretary of the Treasury',
+  role: 'U.S. Executive Department',
   type: 'org',
   departmentColor: '#0f172a', // Deep navy
   details: {
@@ -282,66 +282,78 @@ export const treasuryOrgData: OrgChartNodeData = {
     bio: 'The U.S. Department of the Treasury maintains a strong economy, promotes economic growth, and secures financial systems.',
   },
   children: [
-    // Assistants supporting the Secretary (to the side!)
     {
-      id: 'tres-cos',
-      name: 'Office of the Chief of Staff',
-      role: 'Chief of Staff',
+      id: 'tres-sec',
+      name: 'Secretary of the Treasury',
+      role: 'Cabinet Secretary',
       type: 'person',
-      isAssistant: true,
       departmentColor: '#1e293b',
       details: {
         location: 'Washington, D.C.',
-        bio: 'Directly supports the Secretary on policy coordination, strategy execution, and external engagements.',
+        email: 'secretary@treasury.gov',
+        bio: 'Principal economic advisor to the President, administering national fiscal policy and government financial security.',
       },
-    },
-    {
-      id: 'tres-gc',
-      name: 'Office of General Counsel',
-      role: 'General Counsel',
-      type: 'person',
-      isAssistant: true,
-      departmentColor: '#1e293b',
-      details: {
-        location: 'Washington, D.C.',
-        bio: 'Provides legal advice and legal representation to the Secretary and the Department.',
-      },
-    },
-    {
-      id: 'tres-ig',
-      name: 'Office of Inspector General',
-      role: 'Inspector General',
-      type: 'person',
-      isAssistant: true,
-      departmentColor: '#1e293b',
-      details: {
-        location: 'Washington, D.C.',
-        bio: 'Conducts independent audits, investigations, and reviews of Treasury operations.',
-      },
-    },
-    {
-      id: 'tres-exec-sec',
-      name: 'Executive Secretariat',
-      role: 'Executive Secretary',
-      type: 'person',
-      isAssistant: true,
-      departmentColor: '#1e293b',
-      details: {
-        location: 'Washington, D.C.',
-        bio: 'Controls the flow of official documents and communications to and from the Secretary.',
-      },
-    },
-    // The primary downstream line goes to Deputy Secretary
-    {
-      id: 'tres-deputy',
-      name: 'Deputy Secretary of the Treasury',
-      role: 'Deputy Secretary',
-      type: 'person',
-      departmentColor: '#1d4ed8', // Darker Blue
-      details: {
-        location: 'Washington, D.C.',
-        bio: 'The primary deputy to the Secretary, formulating and executing Department policy.',
-      },
+      children: [
+        // Assistants supporting the Secretary (to the side!)
+        {
+          id: 'tres-cos',
+          name: 'Office of the Chief of Staff',
+          role: 'Chief of Staff',
+          type: 'person',
+          isAssistant: true,
+          departmentColor: '#1e293b',
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Directly supports the Secretary on policy coordination, strategy execution, and external engagements.',
+          },
+        },
+        {
+          id: 'tres-gc',
+          name: 'Office of General Counsel',
+          role: 'General Counsel',
+          type: 'person',
+          isAssistant: true,
+          departmentColor: '#1e293b',
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Provides legal advice and legal representation to the Secretary and the Department.',
+          },
+        },
+        {
+          id: 'tres-ig',
+          name: 'Office of Inspector General',
+          role: 'Inspector General',
+          type: 'person',
+          isAssistant: true,
+          departmentColor: '#1e293b',
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Conducts independent audits, investigations, and reviews of Treasury operations.',
+          },
+        },
+        {
+          id: 'tres-exec-sec',
+          name: 'Executive Secretariat',
+          role: 'Executive Secretary',
+          type: 'person',
+          isAssistant: true,
+          departmentColor: '#1e293b',
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'Controls the flow of official documents and communications to and from the Secretary.',
+          },
+        },
+        // The primary downstream line goes to Deputy Secretary
+        {
+          id: 'tres-deputy',
+          name: 'Deputy Secretary of the Treasury',
+          role: 'Deputy Secretary',
+          type: 'person',
+          departmentColor: '#1d4ed8', // Darker Blue
+          details: {
+            location: 'Washington, D.C.',
+            bio: 'The primary deputy to the Secretary, formulating and executing Department policy.',
+          },
       children: [
         {
           id: 'tres-us-domestic',
@@ -520,6 +532,8 @@ export const treasuryOrgData: OrgChartNodeData = {
         }
       ]
     }
+  ]
+}
   ]
 };
 
