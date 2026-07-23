@@ -146,16 +146,22 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   useEffect(() => {
     setSelectedNodeId(data.id);
     setCollapsedNodeIds(new Set());
+    let nextData = data;
     try {
       const saved = localStorage.getItem(`orgchart_data_${data.id}`);
       if (saved) {
-        setChartData(JSON.parse(saved));
-        return;
+        nextData = JSON.parse(saved);
       }
     } catch (e) {
       console.error('Failed to load chart data on dataset change', e);
     }
-    setChartData(data);
+    setChartData(nextData);
+
+    // Re-center view on the new root node
+    const timer = setTimeout(() => {
+      handleCenterOnNode(data.id);
+    }, 100);
+    return () => clearTimeout(timer);
   }, [data.id]);
 
   // Modal and form state for creating nodes
@@ -825,6 +831,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       targetNode.id === data.id ||
       targetNode.id === 'org-root' ||
       targetNode.id === 'treasury-root' ||
+      targetNode.id === layoutNodes[0]?.id ||
       !layoutLinks.some((link) => link.targetId === targetNode.id);
 
     let targetX = 0;
@@ -832,22 +839,22 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
     if (config.layout === 'vertical') {
       if (isTopNode) {
-        // Top node centered horizontally at top middle of screen
+        // Top node centered horizontally at top of screen
         targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
-        targetY = 80 - targetNode.y * scale;
+        targetY = 60 - targetNode.y * scale;
       } else {
-        // Other nodes centered in middle middle of viewport
+        // Other nodes centered in middle of viewport
         targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
         targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
       }
     } else {
       // Horizontal (Left-Right) layout orientation
       if (isTopNode) {
-        // Top level node appears in left middle if selected
-        targetX = 100 - targetNode.x * scale;
+        // Top level node appears at left middle of screen
+        targetX = 60 - targetNode.x * scale;
         targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
       } else {
-        // Other nodes appear in middle middle if selected
+        // Other nodes appear in middle of viewport
         targetX = dimensions.width / 2 - (targetNode.x + nodeW / 2) * scale;
         targetY = dimensions.height / 2 - (targetNode.y + nodeH / 2) * scale;
       }
@@ -1416,180 +1423,213 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       <div className="flex-1 flex flex-col relative h-full overflow-hidden select-none" ref={containerRef}>
         
         {/* Navigation / Floating Controls Over Canvas */}
-        <div className="absolute top-4 left-4 right-4 z-10 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between interactive-control">
-          
-          {/* A. Search Field */}
-          <div className="relative w-full md:w-80">
-            <div className="relative flex items-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm px-3.5 py-2">
-              <Search className="w-4 h-4 text-slate-400 mr-2 flex-shrink-0" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name, title, or skills..."
-                className="w-full text-sm outline-none text-slate-800 dark:text-slate-100 bg-transparent placeholder-slate-400"
-                onFocus={() => setSearchFocused(true)}
-                onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"
-                >
-                  <X className="w-3.5 h-3.5 text-slate-400" />
-                </button>
-              )}
-            </div>
+        {(() => {
+          const isDarkCanvas = backgroundOption === 'dark' || backgroundOption === 'black';
+          const floatingPanelBg = isDarkCanvas
+            ? 'bg-slate-900/90 border-slate-800 text-slate-200 shadow-md backdrop-blur-sm'
+            : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-sm backdrop-blur-sm';
+          const floatingBtnHover = isDarkCanvas
+            ? 'hover:bg-slate-800 text-slate-200'
+            : 'hover:bg-slate-100 text-slate-700';
+          const floatingDivider = isDarkCanvas ? 'bg-slate-800' : 'bg-slate-200';
 
-            {/* Dropdown Results */}
-            {searchFocused && searchQuery && filteredResults.length > 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg max-h-60 overflow-y-auto z-20 divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredResults.map((res) => (
-                  <button
-                    key={res.id}
-                    onMouseDown={() => handleSelectSearchResult(res)}
-                    className="w-full text-left px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-                        {res.name}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {res.role || (res.type === 'department' ? 'Department' : 'Organization Root')}
-                      </p>
+          return (
+            <>
+              <div className="absolute top-4 left-4 right-4 z-10 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between interactive-control">
+                
+                {/* A. Search Field */}
+                <div className="relative w-full md:w-80">
+                  <div className={`relative flex items-center ${
+                    isDarkCanvas ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+                  } border rounded-xl shadow-sm px-3.5 py-2`}>
+                    <Search className="w-4 h-4 text-slate-400 mr-2 flex-shrink-0" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search name, title, or skills..."
+                      className={`w-full text-sm outline-none bg-transparent ${
+                        isDarkCanvas ? 'text-slate-100 placeholder-slate-500' : 'text-slate-800 placeholder-slate-400'
+                      }`}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
+                    />
+                    {searchQuery && (
+                      <button
+                        onClick={() => setSearchQuery('')}
+                        className={`p-1 ${isDarkCanvas ? 'hover:bg-slate-800' : 'hover:bg-slate-100'} rounded-full`}
+                      >
+                        <X className="w-3.5 h-3.5 text-slate-400" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Dropdown Results */}
+                  {searchFocused && searchQuery && filteredResults.length > 0 && (
+                    <div className={`absolute top-full left-0 right-0 mt-1 ${
+                      isDarkCanvas ? 'bg-slate-900 border-slate-800 divide-slate-800' : 'bg-white border-slate-200 divide-slate-100'
+                    } border rounded-xl shadow-lg max-h-60 overflow-y-auto z-20 divide-y`}>
+                      {filteredResults.map((res) => (
+                        <button
+                          key={res.id}
+                          onMouseDown={() => handleSelectSearchResult(res)}
+                          className={`w-full text-left px-4 py-2.5 ${
+                            isDarkCanvas ? 'hover:bg-slate-800/80 text-slate-100' : 'hover:bg-slate-50 text-slate-800'
+                          } transition-colors flex items-center justify-between gap-2`}
+                        >
+                          <div className="min-w-0">
+                            <p className={`text-sm font-semibold truncate ${isDarkCanvas ? 'text-slate-100' : 'text-slate-800'}`}>
+                              {res.name}
+                            </p>
+                            <p className={`text-xs truncate ${isDarkCanvas ? 'text-slate-400' : 'text-slate-500'}`}>
+                              {res.role || (res.type === 'department' ? 'Department' : 'Organization Root')}
+                            </p>
+                          </div>
+                          <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                        </button>
+                      ))}
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" />
+                  )}
+
+                  {searchFocused && searchQuery && filteredResults.length === 0 && (
+                    <div className={`absolute top-full left-0 right-0 mt-1 ${
+                      isDarkCanvas ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                    } border rounded-xl shadow-lg p-4 text-center text-sm text-slate-400 z-20`}>
+                      No matching team members found
+                    </div>
+                  )}
+                </div>
+
+                {/* B. Mode Switches */}
+                <div className={`flex items-center gap-2 self-end md:self-auto ${floatingPanelBg} p-1 border rounded-xl shadow-sm`}>
+                  <button
+                    onClick={() => setConfig(prev => ({ ...prev, layout: prev.layout === 'vertical' ? 'horizontal' : 'vertical' }))}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${floatingBtnHover}`}
+                  >
+                    <Grid className="w-3.5 h-3.5" />
+                    Layout: {config.layout === 'vertical' ? 'Vertical' : 'Horizontal'}
                   </button>
-                ))}
+
+                  <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
+
+                  <button
+                    onClick={handleExpandAll}
+                    className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${floatingBtnHover}`}
+                    title="Expand All Nodes"
+                  >
+                    Expand All
+                  </button>
+                  <button
+                    onClick={handleCollapseAll}
+                    className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors ${floatingBtnHover}`}
+                    title="Collapse All Nodes"
+                  >
+                    Collapse All
+                  </button>
+                  <button
+                    onClick={handleResetDataset}
+                    className={`px-2 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1 ${floatingBtnHover}`}
+                    title="Reset chart back to default dataset (clears custom edits)"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+                    Reset
+                  </button>
+
+                  <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
+
+                  <button
+                    onClick={() => {
+                      const parentToUse = selectedNodeFull || chartData;
+                      setNewNodeForm({
+                        name: '',
+                        role: '',
+                        type: 'person',
+                        email: '',
+                        location: '',
+                        bio: '',
+                        departmentColor: '#3b82f6',
+                        notes: '',
+                      });
+                      setAddNodeParent(parentToUse);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors flex items-center gap-1 shadow-xs"
+                    title="Add a new node to the chart"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add Node
+                  </button>
+                </div>
               </div>
-            )}
 
-            {searchFocused && searchQuery && filteredResults.length === 0 && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg p-4 text-center text-sm text-slate-400 z-20">
-                No matching team members found
+              {/* C. Floating Zoom & Control Panel (Bottom Left) */}
+              <div className={`absolute bottom-4 left-4 z-10 flex items-center gap-2 ${floatingPanelBg} p-1.5 border rounded-xl shadow-sm interactive-control`}>
+                <button
+                  onClick={handleZoomIn}
+                  className={`p-1.5 rounded-lg transition-colors ${floatingBtnHover}`}
+                  title="Zoom In"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={handleZoomOut}
+                  className={`p-1.5 rounded-lg transition-colors ${floatingBtnHover}`}
+                  title="Zoom Out"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={handleFitToScreen}
+                  className={`p-1.5 rounded-lg transition-colors ${floatingBtnHover}`}
+                  title="Fit to Screen"
+                >
+                  <Maximize className="w-4 h-4" />
+                </button>
+                <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
+                <span className={`text-xs font-mono font-medium px-1.5 select-none ${isDarkCanvas ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {Math.round(zoomState.scale * 100)}%
+                </span>
               </div>
-            )}
-          </div>
 
-          {/* B. Mode Switches */}
-          <div className="flex items-center gap-2 self-end md:self-auto bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-1 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-sm">
-            <button
-              onClick={() => setConfig(prev => ({ ...prev, layout: prev.layout === 'vertical' ? 'horizontal' : 'vertical' }))}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-            >
-              <Grid className="w-3.5 h-3.5" />
-              Layout: {config.layout === 'vertical' ? 'Vertical' : 'Horizontal'}
-            </button>
-
-            <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1" />
-
-            <button
-              onClick={handleExpandAll}
-              className="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title="Expand All Nodes"
-            >
-              Expand All
-            </button>
-            <button
-              onClick={handleCollapseAll}
-              className="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-              title="Collapse All Nodes"
-            >
-              Collapse All
-            </button>
-            <button
-              onClick={handleResetDataset}
-              className="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1"
-              title="Reset chart back to default dataset (clears custom edits)"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-              Reset
-            </button>
-
-            <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1" />
-
-            <button
-              onClick={() => {
-                const parentToUse = selectedNodeFull || chartData;
-                setNewNodeForm({
-                  name: '',
-                  role: '',
-                  type: 'person',
-                  email: '',
-                  location: '',
-                  bio: '',
-                  departmentColor: '#3b82f6',
-                  notes: '',
-                });
-                setAddNodeParent(parentToUse);
-              }}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors flex items-center gap-1 shadow-xs"
-              title="Add a new node to the chart"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Node
-            </button>
-          </div>
-        </div>
-
-        {/* C. Floating Zoom & Control Panel (Bottom Left) */}
-        <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm p-1.5 border border-slate-200/80 dark:border-slate-800 rounded-xl shadow-sm interactive-control">
-          <button
-            onClick={handleZoomIn}
-            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
-            title="Zoom In"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleZoomOut}
-            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
-            title="Zoom Out"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleFitToScreen}
-            className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-600 dark:text-slate-300 transition-colors"
-            title="Fit to Screen"
-          >
-            <Maximize className="w-4 h-4" />
-          </button>
-          <div className="h-4 w-[1px] bg-slate-200 dark:bg-slate-800 mx-1" />
-          <span className="text-xs font-mono text-slate-500 font-medium px-1.5 select-none">
-            {Math.round(zoomState.scale * 100)}%
-          </span>
-        </div>
-
-        {/* D. Brand Banner Header (Top Right Background) */}
-        <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 pointer-events-auto interactive-control">
-          <button
-            onClick={handleExportSVG}
-            className="bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors"
-            title="Export full resolution layout to vector SVG file"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export SVG
-          </button>
-          <button
-            onClick={handleExportPNG}
-            disabled={isExportingPNG}
-            className="bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-            title="Export high-resolution PNG image of current view"
-          >
-            {isExportingPNG ? (
-              <>
-                <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
-                Exporting...
-              </>
-            ) : (
-              <>
-                <Camera className="w-3.5 h-3.5 text-indigo-500" />
-                Export PNG
-              </>
-            )}
-          </button>
-        </div>
+              {/* D. Brand Banner Header (Top Right Background) */}
+              <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 pointer-events-auto interactive-control">
+                <button
+                  onClick={handleExportSVG}
+                  className={`${
+                    isDarkCanvas
+                      ? 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                  } border text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors`}
+                  title="Export full resolution layout to vector SVG file"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export SVG
+                </button>
+                <button
+                  onClick={handleExportPNG}
+                  disabled={isExportingPNG}
+                  className={`${
+                    isDarkCanvas
+                      ? 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
+                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                  } border text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
+                  title="Export high-resolution PNG image of current view"
+                >
+                  {isExportingPNG ? (
+                    <>
+                      <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                      Exporting...
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="w-3.5 h-3.5 text-indigo-500" />
+                      Export PNG
+                    </>
+                  )}
+                </button>
+              </div>
+            </>
+          );
+        })()}
 
         {/* -------------------- SVG CANVAS -------------------- */}
         <svg
@@ -1762,22 +1802,22 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
                   {/* Main Profile Info Card */}
                   <div className="flex items-start gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                    {/* Avatar */}
-                    {selectedNodeFull.type === 'person' ? (
-                      selectedNodeFull.avatar ? (
-                        <img
-                          src={selectedNodeFull.avatar}
-                          alt={selectedNodeFull.name}
-                          className="w-16 h-16 rounded-2xl object-cover shadow-md border-2 border-slate-200 dark:border-slate-700"
-                        />
-                      ) : (
-                        <div className="w-16 h-16 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-slate-400 text-xl border border-slate-200">
-                          {selectedNodeFull.name[0]}
-                        </div>
-                      )
+                    {/* Avatar / Logo */}
+                    {selectedNodeFull.avatar ? (
+                      <img
+                        src={selectedNodeFull.avatar}
+                        alt={selectedNodeFull.name}
+                        className={`w-16 h-16 rounded-2xl ${
+                          selectedNodeFull.type === 'person' ? 'object-cover' : 'object-contain bg-white p-1'
+                        } shadow-md border-2 border-slate-200 dark:border-slate-700 flex-shrink-0`}
+                      />
+                    ) : selectedNodeFull.type === 'person' ? (
+                      <div className="w-16 h-16 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-bold text-slate-400 text-xl border border-slate-200 flex-shrink-0">
+                        {selectedNodeFull.name[0]}
+                      </div>
                     ) : (
                       <div
-                        className="w-16 h-16 rounded-2xl flex items-center justify-center text-white shadow-md border border-slate-100"
+                        className="w-16 h-16 rounded-2xl flex items-center justify-center text-white shadow-md border border-slate-100 flex-shrink-0"
                         style={{ backgroundColor: selectedNodeFull.departmentColor || '#6366f1' }}
                       >
                         {selectedNodeFull.type === 'org' ? (
@@ -1792,15 +1832,19 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                       <h2 className={`text-lg font-bold leading-tight ${backgroundOption === 'dark' || backgroundOption === 'black' ? 'text-slate-100' : 'text-slate-900'}`}>
                         {selectedNodeFull.name}
                       </h2>
-                      <p className="text-xs font-semibold text-indigo-500 dark:text-indigo-400 mt-1 flex items-center gap-1">
-                        {selectedNodeFull.type === 'person' && (
+                      <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 mt-1 flex items-center gap-1">
+                        {selectedNodeFull.type === 'person' ? (
                           <>
                             <Briefcase className="w-3.5 h-3.5" />
-                            {selectedNodeFull.role}
+                            {selectedNodeFull.role || 'Team Member'}
                           </>
+                        ) : selectedNodeFull.role ? (
+                          selectedNodeFull.role
+                        ) : selectedNodeFull.type === 'department' ? (
+                          'Department Unit'
+                        ) : (
+                          'Organization'
                         )}
-                        {selectedNodeFull.type === 'department' && 'Department Unit'}
-                        {selectedNodeFull.type === 'org' && 'Corporate HQ'}
                       </p>
                       {selectedNodeFull.details?.location && (
                         <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1 font-medium">
@@ -1813,27 +1857,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
                   {/* Quick Action Bar for selected node */}
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        if (selectedNodeFull) {
-                          downloadNodeProfilePDF(
-                            selectedNodeFull,
-                            selectedNodeManager?.name,
-                            selectedNodeReports
-                          );
-                        }
-                      }}
-                      className={`py-1.5 px-3 border rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                        backgroundOption === 'dark' || backgroundOption === 'black'
-                          ? 'bg-indigo-950/50 hover:bg-indigo-900/70 text-indigo-300 border-indigo-900/60'
-                          : 'bg-indigo-50 hover:bg-indigo-100/80 text-indigo-700 border-indigo-200'
-                      }`}
-                      title="Save Profile as PDF"
-                    >
-                      <FileDown className="w-3.5 h-3.5" />
-                      Save PDF
-                    </button>
-
                     <button
                       onClick={() => {
                         setNewNodeForm({

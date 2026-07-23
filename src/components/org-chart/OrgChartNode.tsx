@@ -162,54 +162,82 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               <FileText className="w-3 h-3" />
             </div>
           )}
-          {/* Avatar / Icon Container */}
-          {isPerson ? (
-            node.avatar ? (
-              <img
-                src={node.avatar}
-                alt={node.name}
-                className={`${isVerticalChild ? 'w-7 h-7' : 'w-11 h-11'} rounded-full object-cover border-2 border-white shadow-sm flex-shrink-0`}
-              />
-            ) : (
-              <div
-                className={`${isVerticalChild ? 'w-7 h-7 text-[9px]' : 'w-11 h-11 text-sm'} rounded-full bg-gradient-to-br ${getAvatarBg(
-                  node.name
-                )} text-white flex items-center justify-center font-bold border-2 border-white shadow-sm flex-shrink-0`}
-              >
-                {getInitials(node.name)}
-              </div>
-            )
+          {/* Avatar / Logo / Icon Container */}
+          {node.avatar ? (
+            <img
+              src={node.avatar}
+              alt={node.name}
+              className={`${
+                isVerticalChild ? 'w-7 h-7' : isOrg ? 'w-11 h-11' : 'w-10 h-10'
+              } rounded-lg object-contain bg-white p-0.5 border border-slate-200/80 shadow-xs flex-shrink-0`}
+            />
+          ) : isPerson ? (
+            <div
+              className={`${isVerticalChild ? 'w-7 h-7 text-[9px]' : 'w-11 h-11 text-sm'} rounded-full bg-gradient-to-br ${getAvatarBg(
+                node.name
+              )} text-white flex items-center justify-center font-bold border-2 border-white shadow-sm flex-shrink-0`}
+            >
+              {getInitials(node.name)}
+            </div>
           ) : (
             <div
-              className={`${isVerticalChild ? 'w-7 h-7' : 'w-10 h-10'} rounded-lg flex items-center justify-center text-white flex-shrink-0`}
+              className={`${isVerticalChild ? 'w-7 h-7' : 'w-10 h-10'} rounded-lg flex items-center justify-center text-white flex-shrink-0 shadow-xs`}
               style={{ backgroundColor: accentColor }}
             >
               {isOrg ? <Building2 className={`${isVerticalChild ? 'w-3.5 h-3.5' : 'w-5 h-5'}`} /> : <Layers className={`${isVerticalChild ? 'w-3.5 h-3.5' : 'w-5 h-5'}`} />}
             </div>
           )}
 
-          {/* Name & Role */}
-          <div className="flex-1 min-w-0">
+          {/* Name, Role & Metadata */}
+          <div className="flex-1 min-w-0 pr-1">
             <div className="flex items-center gap-1">
-              <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-semibold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
+              <h4
+                className={`${
+                  isOrg
+                    ? 'text-base font-extrabold tracking-tight'
+                    : isVerticalChild
+                    ? 'text-xs font-semibold'
+                    : 'text-sm font-bold'
+                } line-clamp-2 leading-tight break-words ${textClass}`}
+                title={node.name}
+              >
                 {node.name}
               </h4>
             </div>
-            {isPerson && (
+            {isPerson && node.role && (
               <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium flex items-center gap-1 mt-0.5 truncate ${roleClass}`}>
                 <Briefcase className={`${isVerticalChild ? 'w-2.5 h-2.5' : 'w-3 h-3'} flex-shrink-0`} /> {node.role}
               </p>
             )}
-            {isDept && (
-              <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium mt-0.5 ${roleClass}`}>
-                Department
+            {!isPerson && node.role && (
+              <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-semibold mt-0.5 truncate ${roleClass}`}>
+                {node.role}
               </p>
             )}
-            {isOrg && (
+            {!isPerson && !node.role && (
               <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium mt-0.5 ${roleClass}`}>
-                {node.role || 'Organization'}
+                {isOrg ? 'Organization' : 'Department'}
               </p>
             )}
+
+            {/* Top section metadata */}
+            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+              {node.details?.email && (
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-0.5 truncate max-w-[150px]">
+                  <Mail className="w-2.5 h-2.5 text-slate-400 flex-shrink-0" />
+                  {node.details.email}
+                </span>
+              )}
+              {node.details?.budget && !isVerticalChild && (
+                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                  theme === 'dark' || theme === 'black'
+                    ? 'bg-indigo-950/70 text-indigo-300 border border-indigo-900/60'
+                    : 'bg-indigo-50/90 text-indigo-800 border border-indigo-200/80'
+                }`}>
+                  {node.details.budget}
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -223,17 +251,20 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
           }}
           className={`${isVerticalChild ? 'px-2 py-1 text-[8px]' : 'px-3 py-1.5 text-[10px]'} flex items-center justify-between text-slate-500 dark:text-slate-400 ${footerBg} ${hasChildren ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150' : ''}`}
         >
-          {isPerson && node.details?.location && (
-            <span className="flex items-center gap-0.5 truncate max-w-[120px]">
-              <MapPin className="w-3 h-3 text-slate-400 flex-shrink-0" />
+          {/* Location in bottom left */}
+          {node.details?.location ? (
+            <span className="flex items-center gap-1 font-medium truncate max-w-[130px]">
+              <MapPin className="w-3 h-3 text-indigo-500 dark:text-indigo-400 flex-shrink-0" />
               {node.details.location}
             </span>
-          )}
-          {isDept && (
-            <span>{node.details?.employeeCount ? `${node.details.employeeCount} Members` : 'Active'}</span>
-          )}
-          {isOrg && (
-            <span>{node.details?.employeeCount ? `${node.details.employeeCount} Total Employees` : 'Active'}</span>
+          ) : node.details?.employeeCount ? (
+            <span className="font-medium">
+              {isDept
+                ? `${node.details.employeeCount} Members`
+                : `${node.details.employeeCount.toLocaleString()} Total Employees`}
+            </span>
+          ) : (
+            <span />
           )}
 
           {hasChildren && node.children ? (

@@ -276,9 +276,13 @@ export const treasuryOrgData: OrgChartNodeData = {
   name: 'Department of the Treasury',
   role: 'U.S. Executive Department',
   type: 'org',
+  avatar: 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Seal_of_the_United_States_Department_of_the_Treasury.svg',
   departmentColor: '#0f172a', // Deep navy
   details: {
     location: 'Washington, D.C.',
+    employeeCount: 100000,
+    budget: '$16.4 Billion',
+    email: 'treasury.enquiries@treasury.gov',
     bio: 'The U.S. Department of the Treasury maintains a strong economy, promotes economic growth, and secures financial systems.',
   },
   children: [
