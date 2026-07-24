@@ -35,7 +35,15 @@ import {
   Activity,
   Gauge,
   Cpu,
-  X
+  X,
+  Key,
+  Lock,
+  Unlock,
+  ShieldCheck,
+  Link,
+  Share2,
+  KeyRound,
+  Shield
 } from 'lucide-react';
 
 export default function App() {
@@ -44,6 +52,60 @@ export default function App() {
   const [selectedDataset, setSelectedDataset] = useState<'novasphere' | 'treasury'>('novasphere');
   const [isLeftSidebarCollapsed, setIsLeftSidebarCollapsed] = useState(false);
   const [isPerfModalOpen, setIsPerfModalOpen] = useState(false);
+
+  // Secret Code URL Access & Sharing State
+  const [secretCode, setSecretCode] = useState('NOVASPHERE2026');
+  const [enteredCode, setEnteredCode] = useState('');
+  const [isSecretProtected, setIsSecretProtected] = useState(false);
+  const [isAccessGranted, setIsAccessGranted] = useState(true);
+  const [isSecretModalOpen, setIsSecretModalOpen] = useState(false);
+  const [secretError, setSecretError] = useState('');
+  const [secretUrlCopied, setSecretUrlCopied] = useState(false);
+
+  // Check URL query param ?code=... on mount or secret code change
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlCode = params.get('code') || params.get('key');
+    const paramProtected = params.get('protected') === 'true';
+
+    if (paramProtected || urlCode !== null) {
+      setIsSecretProtected(true);
+      if (urlCode === secretCode) {
+        setIsAccessGranted(true);
+        setSecretError('');
+      } else {
+        setIsAccessGranted(false);
+        setSecretError('Secret code in URL is invalid or missing.');
+      }
+    }
+  }, [secretCode]);
+
+  const handleUnlockWithCode = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (enteredCode.trim() === secretCode) {
+      setIsAccessGranted(true);
+      setSecretError('');
+      // Update URL with secret code without reloading
+      const url = new URL(window.location.href);
+      url.searchParams.set('code', secretCode);
+      window.history.replaceState({}, '', url.toString());
+    } else {
+      setSecretError('Incorrect secret code. Access denied.');
+    }
+  };
+
+  const getSecretShareUrl = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('code', secretCode);
+    url.searchParams.set('dataset', selectedDataset);
+    return url.toString();
+  };
+
+  const handleCopySecretUrl = () => {
+    navigator.clipboard.writeText(getSecretShareUrl());
+    setSecretUrlCopied(true);
+    setTimeout(() => setSecretUrlCopied(false), 2000);
+  };
 
   // Library Customizer State
   const [config, setConfig] = useState<OrgChartConfig>({
@@ -175,6 +237,17 @@ export default function App() {
           >
             View on GitHub
           </a>
+
+          {/* Secret Code URL Protection Button */}
+          <button
+            onClick={() => setIsSecretModalOpen(true)}
+            className="p-2 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 rounded-xl transition-all flex items-center gap-1.5 text-xs font-semibold shadow-2xs"
+            title="Configure Secret Code URL Sharing"
+            id="secret-access-btn"
+          >
+            <KeyRound className="w-4 h-4 text-indigo-500" />
+            <span className="hidden md:inline">Secret Code Link</span>
+          </button>
 
           {/* Theme Toggle */}
           <button
@@ -646,6 +719,176 @@ export default function App() {
                 className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-xs"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Secret Access Lock Overlay (when URL code is invalid or access required) */}
+      {!isAccessGranted && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-5 text-center">
+            <div className="w-14 h-14 bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center mx-auto border border-amber-200 dark:border-amber-900/30">
+              <Lock className="w-7 h-7" />
+            </div>
+
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                Secret Access Code Required
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                This org chart view is protected. Please enter the secret code or use a valid secret URL link to access the diagram.
+              </p>
+            </div>
+
+            <form onSubmit={handleUnlockWithCode} className="space-y-3">
+              <div className="relative">
+                <input
+                  type="password"
+                  value={enteredCode}
+                  onChange={(e) => setEnteredCode(e.target.value)}
+                  placeholder="Enter Secret Code (e.g. NOVASPHERE2026)"
+                  className="w-full px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  autoFocus
+                />
+              </div>
+
+              {secretError && (
+                <p className="text-xs font-medium text-rose-500 bg-rose-50 dark:bg-rose-950/40 p-2 rounded-lg border border-rose-200 dark:border-rose-900/30">
+                  {secretError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors shadow-sm flex items-center justify-center gap-2"
+              >
+                <Unlock className="w-4 h-4" />
+                Unlock Org Chart
+              </button>
+            </form>
+
+            <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+              Default demo secret code is <code className="font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded text-indigo-500 font-bold">NOVASPHERE2026</code>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Secret Code Link Generator Modal */}
+      {isSecretModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-indigo-100 dark:bg-indigo-950/60 rounded-xl text-indigo-600 dark:text-indigo-400">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                    Secret Code & URL Link
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Share or restrict URL access with a secret passcode
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsSecretModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                  Secret Access Code
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={secretCode}
+                    onChange={(e) => setSecretCode(e.target.value)}
+                    placeholder="Set secret code"
+                    className="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-slate-900 dark:text-white font-bold"
+                  />
+                  <button
+                    onClick={() => {
+                      setSecretCode('NOVASPHERE' + Math.floor(1000 + Math.random() * 9000));
+                    }}
+                    className="px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold rounded-xl text-[11px]"
+                  >
+                    Randomize
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-3 bg-indigo-500/5 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-900/30 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                    <Link className="w-3.5 h-3.5" />
+                    Shareable Secret URL
+                  </span>
+                  {secretUrlCopied && (
+                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                      Copied!
+                    </span>
+                  )}
+                </div>
+                <div className="p-2 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate select-all">
+                  {getSecretShareUrl()}
+                </div>
+                <button
+                  onClick={handleCopySecretUrl}
+                  className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  Copy Share URL with Secret Code
+                </button>
+              </div>
+
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                    Require Code to View
+                  </span>
+                  <span className="text-[10px] text-slate-400 block">
+                    Lock canvas if no valid secret code is provided in URL
+                  </span>
+                </div>
+                <button
+                  onClick={() => {
+                    const nextState = !isSecretProtected;
+                    setIsSecretProtected(nextState);
+                    if (nextState) {
+                      const params = new URLSearchParams(window.location.search);
+                      if (params.get('code') !== secretCode) {
+                        setIsAccessGranted(false);
+                      }
+                    } else {
+                      setIsAccessGranted(true);
+                    }
+                  }}
+                  className={`px-3 py-1.5 rounded-lg font-bold text-xs transition-colors ${
+                    isSecretProtected
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {isSecretProtected ? 'Protected' : 'Open Access'}
+                </button>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex justify-end">
+              <button
+                onClick={() => setIsSecretModalOpen(false)}
+                className="px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition-colors"
+              >
+                Done
               </button>
             </div>
           </div>

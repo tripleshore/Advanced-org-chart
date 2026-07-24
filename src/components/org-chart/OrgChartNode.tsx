@@ -76,8 +76,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         nodeBg: 'bg-white',
         borderClass: 'border-slate-300 shadow-sm',
         textClass: 'text-slate-900',
+        textColor: '#0f172a',
         roleClass: 'text-slate-600',
+        roleColor: '#475569',
         footerBg: 'bg-slate-50 border-t border-slate-200',
+        footerColor: '#64748b',
         accent: originalAccent,
         badgeBg: 'bg-slate-100 text-slate-800 border border-slate-200',
       };
@@ -87,8 +90,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         nodeBg: 'bg-[#fffdfa]',
         borderClass: 'border-[#e8e2d8] shadow-sm',
         textClass: 'text-stone-900',
+        textColor: '#1c1917',
         roleClass: 'text-stone-600',
+        roleColor: '#57534e',
         footerBg: 'bg-[#f7f3ec] border-t border-[#e8e2d8]',
+        footerColor: '#78716c',
         accent: originalAccent,
         badgeBg: 'bg-[#ede7dd] text-stone-800 border border-[#dfd7c9]',
       };
@@ -98,8 +104,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         nodeBg: 'bg-slate-900',
         borderClass: 'border-slate-800',
         textClass: 'text-slate-100',
+        textColor: '#f1f5f9',
         roleClass: 'text-slate-400',
+        roleColor: '#94a3b8',
         footerBg: 'bg-slate-950/60 border-t border-slate-800',
+        footerColor: '#94a3b8',
         accent: originalAccent,
         badgeBg: 'bg-slate-800 text-slate-200',
       };
@@ -109,8 +118,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         nodeBg: 'bg-zinc-950',
         borderClass: 'border-zinc-800',
         textClass: 'text-zinc-100',
+        textColor: '#f4f4f5',
         roleClass: 'text-zinc-400',
+        roleColor: '#a1a1aa',
         footerBg: 'bg-zinc-900/60 border-t border-zinc-800',
+        footerColor: '#a1a1aa',
         accent: originalAccent,
         badgeBg: 'bg-zinc-900 text-zinc-200',
       };
@@ -120,14 +132,17 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
       nodeBg: 'bg-[#fffdfa]',
       borderClass: 'border-[#e8e2d8] shadow-sm',
       textClass: 'text-stone-900',
+      textColor: '#1c1917',
       roleClass: 'text-stone-600',
+      roleColor: '#57534e',
       footerBg: 'bg-[#f7f3ec] border-t border-[#e8e2d8]',
+      footerColor: '#78716c',
       accent: originalAccent,
       badgeBg: 'bg-[#ede7dd] text-stone-800 border border-[#dfd7c9]',
     };
   };
 
-  const { nodeBg, borderClass, textClass, roleClass, footerBg, accent: accentColor, badgeBg } = getThemeColors();
+  const { nodeBg, borderClass, textClass, textColor, roleClass, roleColor, footerBg, footerColor, accent: accentColor, badgeBg } = getThemeColors();
 
   // Generate fallback avatar colored background
   const getAvatarBg = (name: string) => {
@@ -167,6 +182,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             <img
               src={node.avatar}
               alt={node.name}
+              crossOrigin="anonymous"
               className={`${
                 isVerticalChild ? 'w-7 h-7' : isOrg ? 'w-11 h-11' : 'w-10 h-10'
               } rounded-lg object-contain bg-white p-0.5 border border-slate-200/80 shadow-xs flex-shrink-0`}
@@ -199,23 +215,33 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
                     ? 'text-xs font-semibold'
                     : 'text-sm font-bold'
                 } line-clamp-2 leading-tight break-words ${textClass}`}
+                style={{ color: textColor }}
                 title={node.name}
               >
                 {node.name}
               </h4>
             </div>
             {isPerson && node.role && (
-              <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium flex items-center gap-1 mt-0.5 truncate ${roleClass}`}>
+              <p
+                className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium flex items-center gap-1 mt-0.5 truncate ${roleClass}`}
+                style={{ color: roleColor }}
+              >
                 <Briefcase className={`${isVerticalChild ? 'w-2.5 h-2.5' : 'w-3 h-3'} flex-shrink-0`} /> {node.role}
               </p>
             )}
             {!isPerson && node.role && (
-              <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-semibold mt-0.5 truncate ${roleClass}`}>
+              <p
+                className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-semibold mt-0.5 truncate ${roleClass}`}
+                style={{ color: roleColor }}
+              >
                 {node.role}
               </p>
             )}
             {!isPerson && !node.role && (
-              <p className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium mt-0.5 ${roleClass}`}>
+              <p
+                className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium mt-0.5 ${roleClass}`}
+                style={{ color: roleColor }}
+              >
                 {isOrg ? 'Organization' : 'Department'}
               </p>
             )}
@@ -299,6 +325,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             <img
               src={node.avatar}
               alt={node.name}
+              crossOrigin="anonymous"
               className={`${isVerticalChild ? 'w-8 h-8' : 'w-12 h-12'} rounded-full object-cover border-2 border-white shadow-sm flex-shrink-0`}
             />
           ) : (
@@ -320,10 +347,17 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         )}
 
         <div className={`flex-1 min-w-0 ${hasChildren ? 'pr-12' : 'pr-2'}`}>
-          <h4 className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-bold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
+          <h4
+            className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-bold line-clamp-2 leading-tight break-words ${textClass}`}
+            style={{ color: textColor }}
+            title={node.name}
+          >
             {node.name}
           </h4>
-          <p className={`${isVerticalChild ? 'text-[10px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}>
+          <p
+            className={`${isVerticalChild ? 'text-[10px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}
+            style={{ color: roleColor }}
+          >
             {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
           </p>
         </div>
@@ -359,6 +393,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             <img
               src={node.avatar}
               alt={node.name}
+              crossOrigin="anonymous"
               className={`${isVerticalChild ? 'w-10 h-10' : 'w-16 h-16'} rounded-full object-cover border-2 border-slate-100 shadow-inner flex-shrink-0 mb-1`}
             />
           ) : (
@@ -380,10 +415,17 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         )}
 
         <div className="w-full px-1.5">
-          <h4 className={`${isVerticalChild ? 'text-[10px]' : 'text-xs'} font-bold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
+          <h4
+            className={`${isVerticalChild ? 'text-[10px]' : 'text-xs'} font-bold line-clamp-2 leading-tight break-words ${textClass}`}
+            style={{ color: textColor }}
+            title={node.name}
+          >
             {node.name}
           </h4>
-          <p className={`${isVerticalChild ? 'text-[8px]' : 'text-[9px]'} truncate ${roleClass}`}>
+          <p
+            className={`${isVerticalChild ? 'text-[8px]' : 'text-[9px]'} truncate ${roleClass}`}
+            style={{ color: roleColor }}
+          >
             {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
           </p>
         </div>
@@ -477,7 +519,10 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
         width={width}
         height={height}
         className={`overflow-visible cursor-pointer transition-all duration-300 ${isDimmed ? 'opacity-30 filter grayscale-[15%]' : 'opacity-100'}`}
-        onClick={() => onClickNode(node)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClickNode(node);
+        }}
         onContextMenu={(e) => {
           if (onContextMenuNode) {
             e.preventDefault();

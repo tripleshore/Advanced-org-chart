@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import html2canvas from 'html2canvas';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { toPng } from 'html-to-image';
 import { hierarchy, tree } from 'd3-hierarchy';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -109,7 +109,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(new Set());
 
   // Selected node state for detailed sidebar view
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(data.id);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // Search input state
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,6 +119,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   const [zoomState, setZoomState] = useState({ translateX: 300, translateY: 60, scale: 0.85 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const mouseDownPosRef = useRef({ x: 0, y: 0 });
   const [isExportingPNG, setIsExportingPNG] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -208,8 +209,14 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       localStorage.removeItem(`orgchart_data_${data.id}`);
     } catch (e) {}
     setChartData(data);
+    setSelectedNodeId(null);
+    setSearchQuery('');
+    setCollapsedNodeIds(new Set());
     setToastMessage('Chart reset to default dataset');
     setTimeout(() => setToastMessage(null), 2500);
+    setTimeout(() => {
+      handleFitToScreen();
+    }, 50);
   };
 
   // Add a new direct report / sub-node to a parent node
@@ -764,7 +771,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     };
 
     // Run custom traversal layout builder
-    traverseAndLayout(data);
+    traverseAndLayout(chartData);
 
     return {
       layoutNodes: formattedNodes,
@@ -774,10 +781,23 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       minBoundY: minY === Infinity ? 0 : minY,
       maxBoundY: maxY === -Infinity ? 600 : maxY,
     };
-  }, [data, collapsedNodeIds, config.layout, config.nodeShape, config.nodeWidth, config.nodeHeight, config.verticalSpacing, config.horizontalSpacing]);
+  }, [chartData, collapsedNodeIds, config.layout, config.nodeShape, config.nodeWidth, config.nodeHeight, config.verticalSpacing, config.horizontalSpacing]);
+
+  // Keep a ref of current layout bounds to avoid stale closures in handleFitToScreen timeouts
+  const boundsRef = useRef({
+    minBoundX: 0,
+    maxBoundX: 800,
+    minBoundY: 0,
+    maxBoundY: 600,
+  });
+
+  useEffect(() => {
+    boundsRef.current = { minBoundX, maxBoundX, minBoundY, maxBoundY };
+  }, [minBoundX, maxBoundX, minBoundY, maxBoundY]);
 
   // Center/Fit algorithm: precisely positions and scales the entire visible tree in view
-  const handleFitToScreen = () => {
+  const handleFitToScreen = useCallback(() => {
+    const { minBoundX, maxBoundX, minBoundY, maxBoundY } = boundsRef.current;
     const chartWidth = maxBoundX - minBoundX;
     const chartHeight = maxBoundY - minBoundY;
 
@@ -799,33 +819,21 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     // Allow zooming in up to 1.15x when fewer levels/collapsed nodes are displayed, so nodes remain clear and legible
     const nextScale = Math.max(0.05, Math.min(1.15, fitScale));
 
-    let nextTranslateX = 0;
-    let nextTranslateY = 0;
+    const chartCenterX = (minBoundX + maxBoundX) / 2;
+    const chartCenterY = (minBoundY + maxBoundY) / 2;
 
-    if (config.layout === 'vertical') {
-      // Center horizontally across full chart bounds
-      nextTranslateX = (containerW - chartWidth * nextScale) / 2 - minBoundX * nextScale;
+    const targetContainerX = containerW / 2;
+    const targetContainerY = paddingTop + availH / 2;
 
-      // When chart height is smaller than available viewport height, center it vertically in availH
-      const vertGap = availH - chartHeight * nextScale;
-      const topOffset = paddingTop + Math.max(0, vertGap / 2);
-      nextTranslateY = topOffset - minBoundY * nextScale;
-    } else {
-      // Horizontal layout: position left of chart with balanced clearance
-      const horizGap = availW - chartWidth * nextScale;
-      const leftOffset = paddingHorizontal + Math.max(0, horizGap / 2);
-      nextTranslateX = leftOffset - minBoundX * nextScale;
-
-      // Center vertically
-      nextTranslateY = (containerH - chartHeight * nextScale) / 2 - minBoundY * nextScale;
-    }
+    const nextTranslateX = targetContainerX - chartCenterX * nextScale;
+    const nextTranslateY = targetContainerY - chartCenterY * nextScale;
 
     setZoomState({
       translateX: nextTranslateX,
       translateY: nextTranslateY,
       scale: nextScale,
     });
-  };
+  }, [dimensions.width, dimensions.height]);
 
   // Helper to calculate max levels expanded in a tree
   const getExpandedLevels = (node: OrgChartNodeData, collapsedSet: Set<string>): number => {
@@ -840,63 +848,104 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     return 1 + maxChildDepth;
   };
 
-  // Center and highlight a specific node on screen
-  const handleCenterOnNode = (nodeId: string) => {
-    let targetNode = layoutNodes.find((n) => n.id === nodeId);
-    if (!targetNode) {
-      targetNode = layoutNodes.find((n) => n.id === chartData.id) || layoutNodes[0];
-    }
-    if (!targetNode) return;
-
-    // Check if targeting the top node or if no sub-node is explicitly selected
-    const isTopNode =
-      targetNode.id === chartData.id ||
-      targetNode.id === data.id ||
-      targetNode.id === 'org-root' ||
-      targetNode.id === 'treasury-root' ||
-      targetNode.id === layoutNodes[0]?.id ||
-      !layoutLinks.some((link) => link.targetId === targetNode.id);
-
-    if (isTopNode || !selectedNodeId || selectedNodeId === chartData.id) {
+  // Center and scale a given array of nodes so they fit and align in the center of the viewport
+  const fitNodesToScreen = useCallback((nodesToFit: LayoutNode[]) => {
+    if (!nodesToFit || nodesToFit.length === 0) {
       handleFitToScreen();
       return;
     }
 
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+
+    nodesToFit.forEach((node) => {
+      const nodeW = node.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
+      const nodeH = node.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+      if (node.x < minX) minX = node.x;
+      if (node.x + nodeW > maxX) maxX = node.x + nodeW;
+      if (node.y < minY) minY = node.y;
+      if (node.y + nodeH > maxY) maxY = node.y + nodeH;
+    });
+
+    if (minX === Infinity || maxX === -Infinity || minY === Infinity || maxY === -Infinity) {
+      handleFitToScreen();
+      return;
+    }
+
+    const hlWidth = Math.max(config.nodeWidth, maxX - minX);
+    const hlHeight = Math.max(config.nodeHeight, maxY - minY);
+
     const containerW = dimensions.width || 800;
     const containerH = dimensions.height || 600;
 
-    const chartWidth = maxBoundX - minBoundX;
-    const chartHeight = maxBoundY - minBoundY;
-    const scaleX = (containerW - 100) / (chartWidth || 800);
-    const scaleY = (containerH - 130) / (chartHeight || 600);
+    const paddingTop = 90;
+    const paddingBottom = 60;
+    const paddingHorizontal = 60;
+
+    const availW = Math.max(200, containerW - paddingHorizontal * 2);
+    const availH = Math.max(200, containerH - paddingTop - paddingBottom);
+
+    const scaleX = availW / hlWidth;
+    const scaleY = availH / hlHeight;
     const fitScale = Math.min(scaleX, scaleY);
-    const scale = Math.max(0.1, Math.min(0.85, fitScale > 0.5 ? 0.75 : fitScale));
 
-    const nodeW = targetNode.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
-    const nodeH = targetNode.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+    const scale = Math.max(0.15, Math.min(0.95, fitScale));
 
-    const paddingTop = 85;
-    const paddingLeft = 50;
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
 
-    let targetX = containerW / 2 - (targetNode.x + nodeW / 2) * scale;
-    let targetY = containerH / 2 - (targetNode.y + nodeH / 2) * scale;
+    const targetContainerX = containerW / 2;
+    const targetContainerY = paddingTop + availH / 2;
 
-    if (config.layout === 'vertical') {
-      // Anchor top of tree near top clearance (paddingTop = 85px) and don't push it lower
-      const topOfTreeY = paddingTop - minBoundY * scale;
-      targetY = Math.min(topOfTreeY, targetY);
-    } else {
-      // Anchor left of tree near left clearance (paddingLeft = 50px) and don't push it right
-      const leftOfTreeX = paddingLeft - minBoundX * scale;
-      targetX = Math.min(leftOfTreeX, targetX);
-    }
+    const translateX = targetContainerX - centerX * scale;
+    const translateY = targetContainerY - centerY * scale;
 
     setZoomState({
-      translateX: targetX,
-      translateY: targetY,
+      translateX,
+      translateY,
       scale,
     });
+  }, [dimensions.width, dimensions.height, config.nodeWidth, config.nodeHeight]);
+
+  // Center and fit highlighted node and its branch on screen
+  const handleCenterOnNode = (nodeId: string) => {
+    if (!nodeId) {
+      handleFitToScreen();
+      return;
+    }
+
+    let targetNode = layoutNodes.find((n) => n.id === nodeId);
+    if (!targetNode) {
+      targetNode = layoutNodes.find((n) => n.id === chartData.id) || layoutNodes[0];
+    }
+    if (!targetNode) {
+      handleFitToScreen();
+      return;
+    }
+
+    // Include target node and all nodes along its ancestor / branch path
+    const highlightedNodes = layoutNodes.filter(
+      (n) => n.id === targetNode.id || isNodeOnBranchPath(n.id)
+    );
+
+    if (highlightedNodes.length > 0) {
+      fitNodesToScreen(highlightedNodes);
+    } else {
+      fitNodesToScreen([targetNode]);
+    }
   };
+
+  // Auto-fit highlighted nodes when search query changes
+  useEffect(() => {
+    if (searchQuery.trim()) {
+      const highlighted = layoutNodes.filter((n) => isNodeHighlighted(n.id));
+      if (highlighted.length > 0) {
+        fitNodesToScreen(highlighted);
+      }
+    }
+  }, [searchQuery, layoutNodes]);
 
   // On first load, dataset change, layout orientation, or structural change: fit chart to screen
   useEffect(() => {
@@ -937,7 +986,22 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const target = e.target as HTMLElement;
     if (target.closest('.interactive-control')) return;
     setIsDragging(true);
+    mouseDownPosRef.current = { x: e.clientX, y: e.clientY };
     setDragStart({ x: e.clientX - zoomState.translateX, y: e.clientY - zoomState.translateY });
+  };
+
+  const handleCanvasClick = (e: React.MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('.interactive-control')) return;
+
+    const moveDist = Math.hypot(
+      e.clientX - mouseDownPosRef.current.x,
+      e.clientY - mouseDownPosRef.current.y
+    );
+    if (moveDist > 5) return; // Ignore drag panning
+
+    // Deselect any selected node when clicking blank canvas
+    setSelectedNodeId(null);
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
@@ -1120,6 +1184,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   const handleExpandAll = () => {
     setCollapsedNodeIds(new Set());
     setSelectedNodeId(null);
+    setTimeout(() => {
+      handleFitToScreen();
+    }, 80);
   };
 
   const handleCollapseAll = () => {
@@ -1130,9 +1197,12 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         n.children.forEach(traverse);
       }
     };
-    traverse(data);
+    traverse(chartData);
     setCollapsedNodeIds(allIds);
     setSelectedNodeId(null);
+    setTimeout(() => {
+      handleFitToScreen();
+    }, 80);
   };
 
   // Advanced contextual collapse / expand handlers
@@ -1322,9 +1392,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
     setIsExportingPNG(true);
 
-    let styleElements: HTMLStyleElement[] = [];
-    let originalStyleTexts: string[] = [];
-
     try {
       // Determine canvas background color matching current canvas setting
       let canvasBg = '#f8fafc';
@@ -1339,105 +1406,76 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         canvasBg = isDark ? '#020617' : '#f8fafc';
       }
 
-      // Inline any external <img> src elements in live container to base64 Data URLs if possible
-      const imgElements = containerRef.current.querySelectorAll('img');
-      await Promise.all(
-        Array.from(imgElements).map(async (img) => {
-          const imgEl = img as HTMLImageElement;
-          const src = imgEl.getAttribute('src');
-          if (src && src.startsWith('http') && !src.startsWith('data:')) {
+      let pngUrl = '';
+      try {
+        pngUrl = await toPng(containerRef.current, {
+          pixelRatio: 2,
+          backgroundColor: canvasBg,
+          cacheBust: true,
+          filter: (node) => {
+            // Ignore interactive controls that should not appear in exported image
+            if (node.classList && node.classList.contains('interactive-control')) {
+              return false;
+            }
+            // Exclude background grid pattern from export
+            if (node.tagName) {
+              const tag = node.tagName.toLowerCase();
+              if (tag === 'pattern' || node.id === 'grid') return false;
+              if (tag === 'rect' && node.getAttribute('fill')?.includes('grid')) return false;
+            }
+            return true;
+          },
+        });
+      } catch (domExportError) {
+        console.warn('html-to-image export failed, executing SVG rasterization fallback:', domExportError);
+        // Fallback: Rasterize the pure SVG element directly onto a 2D canvas
+        const svgElement = svgRef.current || document.getElementById('org-chart-svg');
+        if (!svgElement) throw domExportError;
+
+        const clone = svgElement.cloneNode(true) as SVGElement;
+        clone.querySelectorAll('.interactive-control, rect[fill*="grid"], pattern#grid').forEach((el) => el.remove());
+
+        const bbox = svgElement.getBoundingClientRect();
+        const width = bbox.width || 1200;
+        const height = bbox.height || 800;
+
+        clone.setAttribute('width', `${width}`);
+        clone.setAttribute('height', `${height}`);
+
+        const serialized = new XMLSerializer().serializeToString(clone);
+        const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' });
+        const blobUrl = URL.createObjectURL(svgBlob);
+
+        pngUrl = await new Promise<string>((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = width * 2;
+            canvas.height = height * 2;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              URL.revokeObjectURL(blobUrl);
+              return reject(new Error('Canvas context unavailable'));
+            }
+            ctx.fillStyle = canvasBg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            URL.revokeObjectURL(blobUrl);
             try {
-              const res = await fetch(src, { mode: 'cors' });
-              const blob = await res.blob();
-              await new Promise<void>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                  if (reader.result) {
-                    imgEl.setAttribute('src', reader.result as string);
-                  }
-                  resolve();
-                };
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-              });
-            } catch (e) {
-              // Silently ignore cross-origin fetch failures
+              resolve(canvas.toDataURL('image/png'));
+            } catch (err) {
+              reject(err);
             }
-          }
-        })
-      );
+          };
+          img.onerror = (err) => {
+            URL.revokeObjectURL(blobUrl);
+            reject(err);
+          };
+          img.src = blobUrl;
+        });
+      }
 
-      // Pre-sanitize all style elements in window.document.head so html2canvas's internal CSS parser doesn't throw on oklab/oklch
-      styleElements = Array.from(document.head.querySelectorAll('style'));
-      originalStyleTexts = styleElements.map((s) => s.textContent || '');
-
-      const sanitizeCssString = (text: string) => {
-        if (!text) return text;
-        let s = text;
-        s = s.replace(/in\s+(oklab|oklch|lab|hwb)/gi, 'in srgb');
-        let prev = '';
-        while (s !== prev) {
-          prev = s;
-          s = s.replace(/(oklch|oklab|light-dark|color-mix|color|lab|hwb)\s*\([^\)]*\)/gi, 'rgb(120, 120, 120)');
-        }
-        s = s.replace(/\boklab\b/gi, 'srgb').replace(/\boklch\b/gi, 'srgb');
-        return s;
-      };
-
-      styleElements.forEach((s) => {
-        if (s.textContent) {
-          s.textContent = sanitizeCssString(s.textContent);
-        }
-      });
-
-      // Use html2canvas to render the canvas container safely
-      const canvas = await html2canvas(containerRef.current, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: false,
-        backgroundColor: canvasBg,
-        ignoreElements: (element) => element.classList.contains('interactive-control'),
-        onclone: (clonedDoc) => {
-          clonedDoc.querySelectorAll('style').forEach((el) => {
-            if (el.textContent) {
-              el.textContent = sanitizeCssString(el.textContent);
-            }
-          });
-          clonedDoc.querySelectorAll('[style]').forEach((el) => {
-            const styleAttr = el.getAttribute('style');
-            if (styleAttr) {
-              el.setAttribute('style', sanitizeCssString(styleAttr));
-            }
-          });
-          clonedDoc.querySelectorAll('[fill], [stroke], [stop-color]').forEach((el) => {
-            ['fill', 'stroke', 'stop-color'].forEach((attr) => {
-              const val = el.getAttribute(attr);
-              if (val && (val.includes('oklab') || val.includes('oklch') || val.includes('color'))) {
-                el.setAttribute(attr, 'rgb(120, 120, 120)');
-              }
-            });
-          });
-
-          if (containerRef.current) {
-            const origElements = containerRef.current.querySelectorAll('*');
-            const clonedElements = clonedDoc.querySelectorAll('*');
-            origElements.forEach((origEl, idx) => {
-              const clonedEl = clonedElements[idx];
-              if (clonedEl && origEl instanceof Element && clonedEl instanceof HTMLElement) {
-                const computed = window.getComputedStyle(origEl);
-                if (computed.color && computed.color.startsWith('rgb')) clonedEl.style.color = computed.color;
-                if (computed.backgroundColor && computed.backgroundColor.startsWith('rgb')) clonedEl.style.backgroundColor = computed.backgroundColor;
-                if (computed.borderColor && computed.borderColor.startsWith('rgb')) clonedEl.style.borderColor = computed.borderColor;
-                if (computed.fill && computed.fill.startsWith('rgb')) clonedEl.style.fill = computed.fill;
-                if (computed.stroke && computed.stroke.startsWith('rgb')) clonedEl.style.stroke = computed.stroke;
-              }
-            });
-          }
-        },
-        logging: false,
-      });
-
-      const pngUrl = canvas.toDataURL('image/png');
       const link = document.createElement('a');
       link.href = pngUrl;
       link.download = `novasphere-org-chart-${config.layout}-${config.nodeShape}.png`;
@@ -1445,54 +1483,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       link.click();
       document.body.removeChild(link);
     } catch (error) {
-      console.error('html2canvas export failed, executing SVG rasterization fallback:', error);
-
-      // Fallback: Direct SVG rasterization to canvas
-      if (svgRef.current) {
-        const svgEl = svgRef.current;
-        const cloneSvg = svgEl.cloneNode(true) as SVGSVGElement;
-        cloneSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        cloneSvg.querySelectorAll('.interactive-control').forEach((el) => el.remove());
-
-        const svgString = new XMLSerializer().serializeToString(cloneSvg);
-        const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-        const blobURL = URL.createObjectURL(svgBlob);
-
-        const img = new Image();
-        img.onload = () => {
-          const fallbackCanvas = document.createElement('canvas');
-          const bbox = svgEl.getBoundingClientRect();
-          fallbackCanvas.width = (bbox.width || 1200) * 2;
-          fallbackCanvas.height = (bbox.height || 800) * 2;
-          const ctx = fallbackCanvas.getContext('2d');
-          if (ctx) {
-            ctx.fillStyle = '#f8fafc';
-            ctx.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
-            ctx.drawImage(img, 0, 0, fallbackCanvas.width, fallbackCanvas.height);
-
-            const fallbackUrl = fallbackCanvas.toDataURL('image/png');
-            const link = document.createElement('a');
-            link.href = fallbackUrl;
-            link.download = `novasphere-org-chart-${config.layout}-${config.nodeShape}.png`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-          }
-          URL.revokeObjectURL(blobURL);
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(blobURL);
-          alert('PNG export failed. Please use Export SVG.');
-        };
-        img.src = blobURL;
-      }
+      console.error('PNG export failed:', error);
+      setToastMessage('Export failed. Please try again.');
+      setTimeout(() => setToastMessage(null), 2500);
     } finally {
-      // Restore original style elements in document.head
-      if (styleElements && originalStyleTexts) {
-        styleElements.forEach((s, idx) => {
-          s.textContent = originalStyleTexts[idx];
-        });
-      }
       setIsExportingPNG(false);
     }
   };
@@ -1717,6 +1711,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
           ref={svgRef}
           id="org-chart-svg"
           className={`w-full h-full cursor-grab active:cursor-grabbing outline-none transition-colors duration-300 ${getSvgBackgroundClass()}`}
+          onClick={handleCanvasClick}
           onWheel={handleWheel}
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
@@ -1813,8 +1808,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         </div>
       </div>
 
-      {/* 3. Collapsible Right Sidebar: Node Information */}
-      {!isRightSidebarCollapsed && (
+      {/* 3. Collapsible Right Sidebar: Node Information (Shown ONLY when a node is selected) */}
+      {!isRightSidebarCollapsed && selectedNodeFull && (
         <div className={`w-full lg:w-[380px] border-t lg:border-t-0 lg:border-l flex flex-col h-auto lg:h-full overflow-y-auto flex-shrink-0 shadow-2xl z-10 no-scrollbar ${getSidebarClass()}`}>
           
           {/* Header with collapse button */}
@@ -1843,9 +1838,12 @@ export const OrgChart: React.FC<OrgChartProps> = ({
               </button>
             </div>
             <button
-              onClick={() => setIsRightSidebarCollapsed(true)}
+              onClick={() => {
+                setIsRightSidebarCollapsed(true);
+                setSelectedNodeId(null);
+              }}
               className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
-              title="Collapse Panel"
+              title="Close Details Panel"
             >
               <X className="w-4 h-4" />
             </button>
