@@ -9,3 +9,18 @@
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
+
+/* Force pointer cursor on all clickable and interactive elements */
+button,
+a,
+select,
+option,
+input[type="checkbox"],
+input[type="radio"],
+input[type="button"],
+input[type="submit"],
+[role="button"],
+.interactive-control {
+  cursor: pointer !important;
+}
+

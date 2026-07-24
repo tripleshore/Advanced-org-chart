@@ -290,7 +290,7 @@ export const treasuryOrgData: OrgChartNodeData = {
       id: 'tres-sec',
       name: 'Secretary of the Treasury',
       role: 'Cabinet Secretary',
-      type: 'person',
+      type: 'department',
       departmentColor: '#1e293b',
       details: {
         location: 'Washington, D.C.',
@@ -303,7 +303,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-cos',
           name: 'Office of the Chief of Staff',
           role: 'Chief of Staff',
-          type: 'person',
+          type: 'department',
           isAssistant: true,
           departmentColor: '#1e293b',
           details: {
@@ -315,7 +315,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-gc',
           name: 'Office of General Counsel',
           role: 'General Counsel',
-          type: 'person',
+          type: 'department',
           isAssistant: true,
           departmentColor: '#1e293b',
           details: {
@@ -327,7 +327,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-ig',
           name: 'Office of Inspector General',
           role: 'Inspector General',
-          type: 'person',
+          type: 'department',
           isAssistant: true,
           departmentColor: '#1e293b',
           details: {
@@ -339,7 +339,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-exec-sec',
           name: 'Executive Secretariat',
           role: 'Executive Secretary',
-          type: 'person',
+          type: 'department',
           isAssistant: true,
           departmentColor: '#1e293b',
           details: {
@@ -352,7 +352,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-deputy',
           name: 'Deputy Secretary of the Treasury',
           role: 'Deputy Secretary',
-          type: 'person',
+          type: 'department',
           departmentColor: '#1d4ed8', // Darker Blue
           details: {
             location: 'Washington, D.C.',
@@ -363,7 +363,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-us-domestic',
           name: 'Under Secretary for Domestic Finance',
           role: 'Under Secretary',
-          type: 'person',
+          type: 'department',
           departmentColor: '#0284c7', // Sky Blue
           childrenLayout: 'vertical', // Stacks small focus offices vertically!
           details: {
@@ -375,7 +375,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-fin-inst',
               name: 'Financial Institutions',
               role: 'Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#38bdf8',
               details: {
                 location: 'Washington, D.C.',
@@ -386,7 +386,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-fin-mkt',
               name: 'Financial Markets',
               role: 'Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#38bdf8',
               details: {
                 location: 'Washington, D.C.',
@@ -397,7 +397,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-fiscal',
               name: 'Fiscal Service',
               role: 'Fiscal Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#38bdf8',
               details: {
                 location: 'Washington, D.C.',
@@ -408,7 +408,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-ofr',
               name: 'Office of Financial Research',
               role: 'Director',
-              type: 'person',
+              type: 'department',
               departmentColor: '#38bdf8',
               details: {
                 location: 'Washington, D.C.',
@@ -421,7 +421,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-us-international',
           name: 'Under Secretary for International Affairs',
           role: 'Under Secretary',
-          type: 'person',
+          type: 'department',
           departmentColor: '#0d9488', // Teal
           childrenLayout: 'vertical', // Attached vertically
           details: {
@@ -433,7 +433,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-int-mkt',
               name: 'International Markets',
               role: 'Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#2dd4bf',
               details: {
                 location: 'Washington, D.C.',
@@ -444,7 +444,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-int-dev',
               name: 'International Development',
               role: 'Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#2dd4bf',
               details: {
                 location: 'Washington, D.C.',
@@ -457,7 +457,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-us-tfi',
           name: 'Under Secretary for Terrorism & Financial Intelligence',
           role: 'Under Secretary',
-          type: 'person',
+          type: 'department',
           departmentColor: '#b91c1c', // Deep Red
           childrenLayout: 'vertical', // Attached vertically
           details: {
@@ -469,7 +469,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-tf',
               name: 'Terrorist Financing',
               role: 'Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#f87171',
               details: {
                 location: 'Washington, D.C.',
@@ -480,7 +480,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-as-ia',
               name: 'Intelligence & Analysis',
               role: 'Assistant Secretary',
-              type: 'person',
+              type: 'department',
               departmentColor: '#f87171',
               details: {
                 location: 'Washington, D.C.',
@@ -491,7 +491,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-ofac',
               name: 'Office of Foreign Assets Control (OFAC)',
               role: 'Director',
-              type: 'person',
+              type: 'department',
               departmentColor: '#f87171',
               details: {
                 location: 'Washington, D.C.',
@@ -502,7 +502,7 @@ export const treasuryOrgData: OrgChartNodeData = {
               id: 'tres-fincen',
               name: 'Financial Crimes Enforcement Network',
               role: 'Director (FinCEN)',
-              type: 'person',
+              type: 'department',
               departmentColor: '#f87171',
               details: {
                 location: 'Washington, D.C.',
@@ -516,7 +516,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-as-econ',
           name: 'Assistant Secretary for Economic Policy',
           role: 'Assistant Secretary',
-          type: 'person',
+          type: 'department',
           departmentColor: '#db2777', // Magenta
           details: {
             location: 'Washington, D.C.',
@@ -527,7 +527,7 @@ export const treasuryOrgData: OrgChartNodeData = {
           id: 'tres-as-mgmt',
           name: 'Assistant Secretary for Management',
           role: 'Chief Financial Officer & AS',
-          type: 'person',
+          type: 'department',
           departmentColor: '#db2777',
           details: {
             location: 'Washington, D.C.',

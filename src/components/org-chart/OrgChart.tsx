@@ -136,6 +136,15 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // Show / Hide position and email details on nodes state
+  const [showPositionEmail, setShowPositionEmail] = useState<boolean>(false);
+
+  // Show / Hide note text on chart state
+  const [showNotesOnChart, setShowNotesOnChart] = useState<boolean>(true);
+
+  // Legend popover overlay toggle state
+  const [showLegendPopover, setShowLegendPopover] = useState<boolean>(false);
+
   // Active chart data state with localStorage persistence
   const [chartData, setChartData] = useState<OrgChartNodeData>(() => {
     try {
@@ -349,6 +358,101 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     };
   }, [contextMenu]);
 
+  // Flat list search lookup
+  const flatSearchList = useMemo(() => {
+    const list: OrgChartNodeData[] = [];
+    const traverse = (n: OrgChartNodeData) => {
+      list.push(n);
+      if (n.children) {
+        n.children.forEach(traverse);
+      }
+    };
+    traverse(chartData);
+    return list;
+  }, [chartData]);
+
+  // Node highlight checker (matches search or selection)
+  const isNodeHighlighted = useCallback((id: string) => {
+    if (!searchQuery) return false;
+    const query = searchQuery.toLowerCase();
+    const node = flatSearchList.find((n) => n.id === id);
+    if (!node) return false;
+    return (
+      node.name.toLowerCase().includes(query) ||
+      (node.role && node.role.toLowerCase().includes(query))
+    );
+  }, [searchQuery, flatSearchList]);
+
+  // Path hierarchy trail (Org -> Dept -> Employee)
+  const structuralPath = useMemo(() => {
+    if (!selectedNodeId) return [];
+    const path: OrgChartNodeData[] = [];
+    const findPath = (current: OrgChartNodeData, targetId: string, currentPath: OrgChartNodeData[]): boolean => {
+      currentPath.push(current);
+      if (current.id === targetId) {
+        return true;
+      }
+      if (current.children) {
+        for (const child of current.children) {
+          if (findPath(child, targetId, currentPath)) {
+            return true;
+          }
+        }
+      }
+      currentPath.pop();
+      return false;
+    };
+    findPath(chartData, selectedNodeId, path);
+    return path;
+  }, [selectedNodeId, chartData]);
+
+  // All descendant node IDs of the currently selected node
+  const selectedNodeDescendantIds = useMemo(() => {
+    if (!selectedNodeId) return new Set<string>();
+    const descendantIds = new Set<string>();
+
+    const collectDescendants = (node: OrgChartNodeData) => {
+      if (node.children) {
+        for (const child of node.children) {
+          descendantIds.add(child.id);
+          // Recursively collect children if not collapsed
+          if (!collapsedNodeIds.has(child.id)) {
+            collectDescendants(child);
+          }
+        }
+      }
+    };
+
+    // Find selected node in tree data
+    const findSelected = (node: OrgChartNodeData): boolean => {
+      if (node.id === selectedNodeId) {
+        collectDescendants(node);
+        return true;
+      }
+      if (node.children) {
+        for (const child of node.children) {
+          if (findSelected(child)) return true;
+        }
+      }
+      return false;
+    };
+
+    findSelected(chartData);
+    return descendantIds;
+  }, [selectedNodeId, chartData, collapsedNodeIds]);
+
+  // Check if a node is part of the active selected node's branch path (or its visible children/descendants)
+  const isNodeOnBranchPath = useCallback((nodeId: string) => {
+    if (!selectedNodeId) return false;
+    return structuralPath.some((n) => n.id === nodeId) || selectedNodeDescendantIds.has(nodeId);
+  }, [selectedNodeId, structuralPath, selectedNodeDescendantIds]);
+
+  // Check if a link is part of the active selected node's branch path (or links to visible children/descendants)
+  const isLinkOnBranchPath = useCallback((targetId: string) => {
+    if (!selectedNodeId) return false;
+    return structuralPath.some((n) => n.id === targetId) || selectedNodeDescendantIds.has(targetId);
+  }, [selectedNodeId, structuralPath, selectedNodeDescendantIds]);
+
   // Dynamic background styling helpers for the canvas and app
   const getSvgBackgroundClass = () => {
     switch (backgroundOption) {
@@ -460,25 +564,27 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     return () => resizeObserver.disconnect();
   }, []);
 
-  // Sync node height & width based on shape selections
+  // Sync node height & width based on shape selections and showPositionEmail toggle
   useEffect(() => {
     let w = 240;
-    let h = 120;
+    let h = showPositionEmail ? 120 : 80;
     if (config.nodeShape === 'capsule') {
       w = 230;
-      h = 80;
+      h = showPositionEmail ? 85 : 58;
     } else if (config.nodeShape === 'circle') {
       w = 140;
-      h = 140;
+      h = showPositionEmail ? 140 : 130;
     } else if (config.nodeShape === 'minimal') {
       w = 200;
-      h = 80;
+      h = showPositionEmail ? 80 : 58;
     }
     setConfig((prev) => ({ ...prev, nodeWidth: w, nodeHeight: h }));
-  }, [config.nodeShape]);
+  }, [config.nodeShape, showPositionEmail]);
 
   // Handle expand/collapse toggle
   const handleToggleCollapse = (id: string) => {
+    setSelectedNodeId(id);
+    setIsRightSidebarCollapsed(false);
     lastToggledNodeIdRef.current = id;
     setCollapsedNodeIds((prev) => {
       const next = new Set(prev);
@@ -591,12 +697,15 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       return null;
     });
 
-    // Determine horizontal spacing and node heights
+    // Determine horizontal spacing and node heights (root node is same width as other nodes)
+    const rootNodeH = showPositionEmail ? config.nodeHeight + 25 : config.nodeHeight;
+    const rootNodeW = config.nodeWidth;
+
     const dx = config.layout === 'vertical'
       ? config.nodeWidth + config.horizontalSpacing
-      : config.nodeHeight + config.horizontalSpacing;
+      : rootNodeH + config.horizontalSpacing;
     const dy = config.layout === 'vertical'
-      ? config.nodeHeight + config.verticalSpacing
+      ? rootNodeH + config.verticalSpacing
       : config.nodeWidth + config.verticalSpacing;
 
     // Apply tree layout coordinates with separation equalized to 1 for ultra-compact spacing
@@ -629,8 +738,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       let lx = 0;
       let ly = 0;
 
+      const isOrgNode = node.type === 'org';
       const currentW = isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
-      const currentH = isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+      const currentH = isVerticalChild ? config.nodeHeight * 0.85 : (isOrgNode ? rootNodeH : config.nodeHeight);
 
       if (customCoords.has(node.id)) {
         // Standard D3 positioned node
@@ -719,6 +829,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({
           targetId: assistant.id,
           sourceX: lx,
           sourceY: ly,
+          sourceWidth: currentW,
+          sourceHeight: currentH,
           targetX: ax,
           targetY: ay,
           isAssistantLink: true,
@@ -732,8 +844,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({
           // Children are stacked (vertically if layout is vertical, horizontally if layout is horizontal)
           // NO connecting lines are pushed (meaning no lines are drawn)
           let currentOffset = 0;
-          const parentH = isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
-          const parentW = isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
+          const parentH = currentH;
+          const parentW = currentW;
 
           if (config.layout === 'vertical') {
             currentOffset = ly + parentH + 8;
@@ -764,8 +876,12 @@ export const OrgChart: React.FC<OrgChartProps> = ({
               targetId: child.id,
               sourceX: lx,
               sourceY: ly,
+              sourceWidth: currentW,
+              sourceHeight: currentH,
               targetX: customCoords.get(child.id)!.x,
               targetY: customCoords.get(child.id)!.y,
+              targetWidth: child.type === 'org' ? rootNodeW : config.nodeWidth,
+              targetHeight: child.type === 'org' ? rootNodeH : config.nodeHeight,
               isAssistantLink: false,
             });
           });
@@ -784,7 +900,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       minBoundY: minY === Infinity ? 0 : minY,
       maxBoundY: maxY === -Infinity ? 600 : maxY,
     };
-  }, [chartData, collapsedNodeIds, config.layout, config.nodeShape, config.nodeWidth, config.nodeHeight, config.verticalSpacing, config.horizontalSpacing]);
+  }, [chartData, collapsedNodeIds, config.layout, config.nodeShape, config.nodeWidth, config.nodeHeight, config.verticalSpacing, config.horizontalSpacing, showPositionEmail]);
 
   // Center/Fit algorithm: precisely positions and scales the entire visible tree in view
   const handleFitToScreen = useCallback(() => {
@@ -797,7 +913,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const containerH = dimensions.height || 600;
 
     const paddingTop = 75; // Top clearance below floating search/toolbar
-    const paddingBottom = 40; // Clearance above bottom bar
+    const paddingBottom = 45; // Clearance above bottom bar
     const paddingHorizontal = 40;
 
     const availW = Math.max(200, containerW - paddingHorizontal * 2);
@@ -806,27 +922,24 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const scaleX = availW / chartWidth;
     const scaleY = availH / chartHeight;
     const fitScale = Math.min(scaleX, scaleY);
-    const nextScale = Math.max(0.05, Math.min(1.15, fitScale));
+    const nextScale = Math.max(0.12, Math.min(1.0, fitScale));
 
     const chartCenterX = (minBoundX + maxBoundX) / 2;
     const targetContainerX = containerW / 2;
-    let nextTranslateX = targetContainerX - chartCenterX * nextScale;
+    const nextTranslateX = targetContainerX - chartCenterX * nextScale;
 
-    let nextTranslateY = 0;
+    // Vertical alignment calculation
+    const scaledChartH = chartHeight * nextScale;
+    let nextTranslateY: number;
 
-    if (config.layout === 'vertical') {
-      // In vertical layout, position the top of the chart near top padding so the root node stays at top of screen
-      // instead of being pushed down into the middle/bottom
-      nextTranslateY = (paddingTop + 25) - minBoundY * nextScale;
-    } else {
-      // In horizontal layout, center vertically
-      const chartCenterY = (minBoundY + maxBoundY) / 2;
+    if (scaledChartH <= availH) {
+      // Entire chart fits within the visible height - center it perfectly between top toolbar & bottom bar
       const targetContainerY = paddingTop + availH / 2;
+      const chartCenterY = (minBoundY + maxBoundY) / 2;
       nextTranslateY = targetContainerY - chartCenterY * nextScale;
-
-      if (chartWidth * nextScale < availW) {
-        nextTranslateX = (paddingHorizontal + 25) - minBoundX * nextScale;
-      }
+    } else {
+      // Chart is taller than screen - align top of root node comfortably below top toolbar
+      nextTranslateY = paddingTop - minBoundY * nextScale;
     }
 
     setZoomState({
@@ -834,7 +947,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       translateY: nextTranslateY,
       scale: nextScale,
     });
-  }, [minBoundX, maxBoundX, minBoundY, maxBoundY, dimensions.width, dimensions.height, config.layout]);
+  }, [minBoundX, maxBoundX, minBoundY, maxBoundY, dimensions.width, dimensions.height]);
 
   // Helper to calculate max levels expanded in a tree
   const getExpandedLevels = (node: OrgChartNodeData, collapsedSet: Set<string>): number => {
@@ -862,8 +975,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     let maxY = -Infinity;
 
     nodesToFit.forEach((node) => {
+      const isOrgNode = node.nodeData?.type === 'org';
       const nodeW = node.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth;
-      const nodeH = node.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight;
+      const nodeH = node.isVerticalChild ? config.nodeHeight * 0.85 : (isOrgNode ? (showPositionEmail ? config.nodeHeight + 25 : config.nodeHeight) : config.nodeHeight);
       if (node.x < minX) minX = node.x;
       if (node.x + nodeW > maxX) maxX = node.x + nodeW;
       if (node.y < minY) minY = node.y;
@@ -881,9 +995,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const containerW = dimensions.width || 800;
     const containerH = dimensions.height || 600;
 
-    const paddingTop = 85;
+    const paddingTop = 75;
     const paddingBottom = 45;
-    const paddingHorizontal = 50;
+    const paddingHorizontal = 40;
 
     const availW = Math.max(200, containerW - paddingHorizontal * 2);
     const availH = Math.max(200, containerH - paddingTop - paddingBottom);
@@ -892,59 +1006,70 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const scaleY = availH / hlHeight;
     const fitScale = Math.min(scaleX, scaleY);
 
-    const scale = Math.max(0.2, Math.min(1.0, fitScale));
+    const scale = Math.max(0.25, Math.min(1.0, fitScale));
 
     const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-
     const targetContainerX = containerW / 2;
-    // In vertical layout, position focused target at 38% of container height so expanded children fan out below
-    const targetContainerY = config.layout === 'vertical' ? (paddingTop + availH * 0.38) : (paddingTop + availH / 2);
-
     const translateX = targetContainerX - centerX * scale;
-    const translateY = targetContainerY - centerY * scale;
+
+    const scaledHeight = hlHeight * scale;
+    let translateY: number;
+    if (scaledHeight <= availH) {
+      const targetContainerY = paddingTop + availH / 2;
+      const centerY = (minY + maxY) / 2;
+      translateY = targetContainerY - centerY * scale;
+    } else {
+      translateY = paddingTop - minY * scale;
+    }
 
     setZoomState({
       translateX,
       translateY,
       scale,
     });
-  }, [dimensions.width, dimensions.height, config.nodeWidth, config.nodeHeight, config.layout, handleFitToScreen]);
+  }, [dimensions.width, dimensions.height, config.nodeWidth, config.nodeHeight, showPositionEmail, handleFitToScreen]);
 
-  // Center and fit target node and its direct children on screen
-  const handleCenterOnNode = useCallback((nodeId: string) => {
-    if (!nodeId) {
+  // Center and scale map of highlighted nodes (or whole map if no nodes highlighted)
+  const handleCenterOnNode = useCallback((nodeId: string | null) => {
+    if (!nodeId && !searchQuery.trim()) {
       handleFitToScreen();
       return;
     }
 
-    let targetNode = layoutNodes.find((n) => n.id === nodeId);
-    if (!targetNode) {
-      targetNode = layoutNodes.find((n) => n.id === chartData.id) || layoutNodes[0];
-    }
-    if (!targetNode) {
+    let targetNode = nodeId ? layoutNodes.find((n) => n.id === nodeId) : null;
+
+    // Collect all highlighted layout nodes (nodes on branch path or search results)
+    const highlightedNodes = layoutNodes.filter((n) => {
+      const isOnBranch = targetNode
+        ? (structuralPath.some((sp) => sp.id === n.id) || selectedNodeDescendantIds.has(n.id) || n.id === targetNode.id)
+        : false;
+      const isSearchMatch = searchQuery.trim() ? isNodeHighlighted(n.id) : false;
+      return isOnBranch || isSearchMatch;
+    });
+
+    if (highlightedNodes.length > 0) {
+      fitNodesToScreen(highlightedNodes);
+    } else if (targetNode) {
+      fitNodesToScreen([targetNode]);
+    } else {
       handleFitToScreen();
-      return;
     }
+  }, [layoutNodes, searchQuery, structuralPath, selectedNodeDescendantIds, isNodeHighlighted, fitNodesToScreen, handleFitToScreen]);
 
-    // Include target node and its direct children / assistants that are currently visible in layout
-    const childrenAndSelf = layoutNodes.filter(
-      (n) => n.id === targetNode.id || n.nodeData.parentId === targetNode.id || (targetNode.nodeData.children && targetNode.nodeData.children.some((c) => c.id === n.id))
-    );
-
-    fitNodesToScreen(childrenAndSelf.length > 0 ? childrenAndSelf : [targetNode]);
-  }, [layoutNodes, chartData.id, fitNodesToScreen, handleFitToScreen]);
-
-  // Auto-fit when a node is toggled/expanded
+  // Auto-fit when a node is toggled or when tree/dataset/details change
   useEffect(() => {
     if (lastToggledNodeIdRef.current) {
       const targetId = lastToggledNodeIdRef.current;
       lastToggledNodeIdRef.current = null;
-      handleCenterOnNode(targetId);
+      setTimeout(() => {
+        handleCenterOnNode(targetId);
+      }, 50);
+    } else {
+      handleFitToScreen();
     }
-  }, [layoutNodes, handleCenterOnNode]);
+  }, [chartData.id, fitRequested, showPositionEmail, collapsedNodeIds, dimensions.width, dimensions.height, handleFitToScreen, handleCenterOnNode]);
 
-  // Auto-fit highlighted nodes when search query changes
+  // Auto-fit highlighted search results when search query changes
   useEffect(() => {
     if (searchQuery.trim()) {
       const highlighted = layoutNodes.filter((n) => isNodeHighlighted(n.id));
@@ -952,12 +1077,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         fitNodesToScreen(highlighted);
       }
     }
-  }, [searchQuery, layoutNodes, fitNodesToScreen]);
-
-  // On first load, dataset change, layout orientation, or structural change: fit chart to screen
-  useEffect(() => {
-    handleFitToScreen();
-  }, [minBoundX, maxBoundX, minBoundY, maxBoundY, fitRequested, handleFitToScreen]);
+  }, [searchQuery, layoutNodes, fitNodesToScreen, isNodeHighlighted]);
 
   // Mouse wheel zoom centered under cursor
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -1048,19 +1168,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     setIsDragging(false);
   };
 
-  // Flat list search lookup
-  const flatSearchList = useMemo(() => {
-    const list: OrgChartNodeData[] = [];
-    const traverse = (n: OrgChartNodeData) => {
-      list.push(n);
-      if (n.children) {
-        n.children.forEach(traverse);
-      }
-    };
-    traverse(chartData);
-    return list;
-  }, [chartData]);
-
   // Dynamic filter search results
   const filteredResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -1106,76 +1213,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     if (!selectedNodeFull) return [];
     return selectedNodeFull.children || [];
   }, [selectedNodeFull]);
-
-  // Path hierarchy trail (Org -> Dept -> Employee)
-  const structuralPath = useMemo(() => {
-    if (!selectedNodeId) return [];
-    const path: OrgChartNodeData[] = [];
-    const findPath = (current: OrgChartNodeData, targetId: string, currentPath: OrgChartNodeData[]): boolean => {
-      currentPath.push(current);
-      if (current.id === targetId) {
-        return true;
-      }
-      if (current.children) {
-        for (const child of current.children) {
-          if (findPath(child, targetId, currentPath)) {
-            return true;
-          }
-        }
-      }
-      currentPath.pop();
-      return false;
-    };
-    findPath(chartData, selectedNodeId, path);
-    return path;
-  }, [selectedNodeId, chartData]);
-
-  // All descendant node IDs of the currently selected node
-  const selectedNodeDescendantIds = useMemo(() => {
-    if (!selectedNodeId) return new Set<string>();
-    const descendantIds = new Set<string>();
-
-    const collectDescendants = (node: OrgChartNodeData) => {
-      if (node.children) {
-        for (const child of node.children) {
-          descendantIds.add(child.id);
-          // Recursively collect children if not collapsed
-          if (!collapsedNodeIds.has(child.id)) {
-            collectDescendants(child);
-          }
-        }
-      }
-    };
-
-    // Find selected node in tree data
-    const findSelected = (node: OrgChartNodeData): boolean => {
-      if (node.id === selectedNodeId) {
-        collectDescendants(node);
-        return true;
-      }
-      if (node.children) {
-        for (const child of node.children) {
-          if (findSelected(child)) return true;
-        }
-      }
-      return false;
-    };
-
-    findSelected(chartData);
-    return descendantIds;
-  }, [selectedNodeId, chartData, collapsedNodeIds]);
-
-  // Check if a node is part of the active selected node's branch path (or its visible children/descendants)
-  const isNodeOnBranchPath = (nodeId: string) => {
-    if (!selectedNodeId) return false;
-    return structuralPath.some((n) => n.id === nodeId) || selectedNodeDescendantIds.has(nodeId);
-  };
-
-  // Check if a link is part of the active selected node's branch path (or links to visible children/descendants)
-  const isLinkOnBranchPath = (targetId: string) => {
-    if (!selectedNodeId) return false;
-    return structuralPath.some((n) => n.id === targetId) || selectedNodeDescendantIds.has(targetId);
-  };
 
   const hasActiveSelection = !!(
     selectedNodeId &&
@@ -1356,18 +1393,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     setZoomState((prev) => ({ ...prev, scale: Math.max(0.15, prev.scale - 0.1) }));
   };
 
-  // Node highlight checker (matches search or selection)
-  const isNodeHighlighted = (id: string) => {
-    if (!searchQuery) return false;
-    const query = searchQuery.toLowerCase();
-    const node = flatSearchList.find((n) => n.id === id);
-    if (!node) return false;
-    return (
-      node.name.toLowerCase().includes(query) ||
-      (node.role && node.role.toLowerCase().includes(query))
-    );
-  };
-
   // Helper to generate a downloadable SVG
   const handleExportSVG = () => {
     const svgElement = document.getElementById('org-chart-svg');
@@ -1510,10 +1535,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
           return (
             <>
-              <div className="absolute top-4 left-4 right-4 z-10 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between interactive-control">
+              <div className="absolute top-4 left-4 right-4 z-10 flex flex-col xl:flex-row gap-3 items-stretch xl:items-center justify-between interactive-control">
                 
                 {/* A. Search Field */}
-                <div className="relative w-full md:w-80">
+                <div className="relative w-full xl:w-80">
                   <div className={`relative flex items-center ${
                     isDarkCanvas ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
                   } border rounded-xl shadow-sm px-3.5 py-2`}>
@@ -1575,17 +1600,45 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   )}
                 </div>
 
-                {/* B. Mode Switches */}
-                <div className={`flex items-center gap-2 self-end md:self-auto ${floatingPanelBg} p-1 border rounded-xl shadow-sm`}>
+                {/* B. All Action & Export Controls */}
+                <div className={`flex flex-wrap items-center gap-2 self-end xl:self-auto ${floatingPanelBg} p-1 border rounded-xl shadow-sm`}>
                   <button
-                    onClick={() => {
-                      setConfig(prev => ({ ...prev, layout: prev.layout === 'vertical' ? 'horizontal' : 'vertical' }));
-                      setFitRequested(prev => prev + 1);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${floatingBtnHover}`}
+                    onClick={() => setShowPositionEmail((prev) => !prev)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      showPositionEmail
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : floatingBtnHover
+                    }`}
+                    title="Toggle position and email display on nodes"
                   >
-                    <Grid className="w-3.5 h-3.5" />
-                    Layout: {config.layout === 'vertical' ? 'Vertical' : 'Horizontal'}
+                    <Briefcase className="w-3.5 h-3.5" />
+                    {showPositionEmail ? 'Hide Details' : 'Show Details'}
+                  </button>
+
+                  <button
+                    onClick={() => setShowNotesOnChart((prev) => !prev)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      showNotesOnChart
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : floatingBtnHover
+                    }`}
+                    title="Toggle note text display on chart nodes"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    {showNotesOnChart ? 'Hide Notes' : 'Show Notes'}
+                  </button>
+
+                  <button
+                    onClick={() => setShowLegendPopover((prev) => !prev)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      showLegendPopover
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : floatingBtnHover
+                    }`}
+                    title="View chart style legend (border colors, rings, and line types)"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-indigo-400" />
+                    Legend
                   </button>
 
                   <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
@@ -1616,6 +1669,35 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
 
                   <button
+                    onClick={handleExportSVG}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${floatingBtnHover}`}
+                    title="Export full resolution layout to vector SVG file"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-400" />
+                    Export SVG
+                  </button>
+                  <button
+                    onClick={handleExportPNG}
+                    disabled={isExportingPNG}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${floatingBtnHover} disabled:opacity-60 disabled:cursor-not-allowed`}
+                    title="Export high-resolution PNG image of current view"
+                  >
+                    {isExportingPNG ? (
+                      <>
+                        <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                        Exporting...
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-3.5 h-3.5 text-indigo-500" />
+                        Export PNG
+                      </>
+                    )}
+                  </button>
+
+                  <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
+
+                  <button
                     onClick={() => {
                       const parentToUse = selectedNodeFull || chartData;
                       setNewNodeForm({
@@ -1639,7 +1721,77 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 </div>
               </div>
 
-              {/* C. Floating Zoom & Control Panel (Bottom Left) */}
+              {/* Legend Popover Overlay */}
+              {showLegendPopover && (
+                <div className={`absolute top-20 right-4 z-30 w-80 p-4 rounded-xl border shadow-xl ${
+                  isDarkCanvas ? 'bg-slate-900/95 border-slate-800 text-slate-100' : 'bg-white/95 border-slate-200 text-slate-800'
+                } backdrop-blur-md animate-in fade-in duration-200`}>
+                  <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center gap-1.5 font-bold text-xs">
+                      <HelpCircle className="w-4 h-4 text-indigo-500" />
+                      <span>Chart Style & Border Legend</span>
+                    </div>
+                    <button
+                      onClick={() => setShowLegendPopover(false)}
+                      className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md text-slate-400"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    <div>
+                      <p className="font-semibold mb-1 text-[11px] uppercase tracking-wider text-slate-400">Node Border & Accent Colors</p>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-4 h-4 rounded border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex-shrink-0" style={{ borderLeft: '4px solid #3b82f6' }} />
+                          <span><strong className="font-semibold">Left Color Bar:</strong> Department or branch color theme</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-4 h-4 rounded border-2 border-indigo-500 bg-indigo-50/20 ring-2 ring-indigo-500 flex-shrink-0" />
+                          <span><strong className="font-semibold">Indigo Ring:</strong> Currently selected node</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-4 h-4 rounded border-2 border-pink-500 bg-pink-50/20 ring-2 ring-pink-500 flex-shrink-0" />
+                          <span><strong className="font-semibold">Pink Ring:</strong> Search result or active branch highlight</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <p className="font-semibold mb-1 text-[11px] uppercase tracking-wider text-slate-400">Avatars & Icons</p>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-4 h-4 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white text-[8px] font-bold flex items-center justify-center flex-shrink-0">JS</div>
+                          <span><strong className="font-semibold">Initials Avatar:</strong> Person profile without photo</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-4 h-4 rounded bg-indigo-600 text-white flex items-center justify-center flex-shrink-0">
+                            <Building2 className="w-2.5 h-2.5" />
+                          </div>
+                          <span><strong className="font-semibold">Building/Layers Icon:</strong> Organization or Department node</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <p className="font-semibold mb-1 text-[11px] uppercase tracking-wider text-slate-400">Connection Lines</p>
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-[2px] bg-slate-400 dark:bg-slate-600 flex-shrink-0" />
+                          <span><strong className="font-semibold">Solid Line:</strong> Direct reporting hierarchy</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-[0px] border-t-2 border-dashed border-amber-500 flex-shrink-0" />
+                          <span><strong className="font-semibold">Dashed Line:</strong> Staff Assistant / Advisory node</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* C. Floating Zoom & Instruction Panel (Bottom Left) */}
               <div className={`absolute bottom-4 left-4 z-10 flex items-center gap-2 ${floatingPanelBg} p-1.5 border rounded-xl shadow-sm interactive-control`}>
                 <button
                   onClick={handleZoomIn}
@@ -1666,44 +1818,11 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 <span className={`text-xs font-mono font-medium px-1.5 select-none ${isDarkCanvas ? 'text-slate-300' : 'text-slate-600'}`}>
                   {Math.round(zoomState.scale * 100)}%
                 </span>
-              </div>
-
-              {/* D. Brand Banner Header (Top Right Background) */}
-              <div className="absolute bottom-4 right-4 z-10 flex items-center gap-2 pointer-events-auto interactive-control">
-                <button
-                  onClick={handleExportSVG}
-                  className={`${
-                    isDarkCanvas
-                      ? 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
-                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                  } border text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors`}
-                  title="Export full resolution layout to vector SVG file"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export SVG
-                </button>
-                <button
-                  onClick={handleExportPNG}
-                  disabled={isExportingPNG}
-                  className={`${
-                    isDarkCanvas
-                      ? 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200'
-                      : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
-                  } border text-xs px-3 py-2 rounded-xl shadow-sm font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed`}
-                  title="Export high-resolution PNG image of current view"
-                >
-                  {isExportingPNG ? (
-                    <>
-                      <span className="w-3 h-3 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
-                      Exporting...
-                    </>
-                  ) : (
-                    <>
-                      <Camera className="w-3.5 h-3.5 text-indigo-500" />
-                      Export PNG
-                    </>
-                  )}
-                </button>
+                <div className={`h-4 w-[1px] ${floatingDivider} mx-1`} />
+                <div className={`text-[11px] font-medium flex items-center gap-1.5 px-2 select-none ${isDarkCanvas ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <Info className="w-3.5 h-3.5 text-indigo-500 flex-shrink-0" />
+                  <span>Drag to pan • Scroll to zoom</span>
+                </div>
               </div>
             </>
           );
@@ -1751,6 +1870,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                     sourceY={link.sourceY}
                     targetX={link.targetX}
                     targetY={link.targetY}
+                    sourceWidth={link.sourceWidth}
+                    sourceHeight={link.sourceHeight}
+                    targetWidth={link.targetWidth}
+                    targetHeight={link.targetHeight}
                     linkType={config.linkType}
                     layout={config.layout}
                     nodeWidth={config.nodeWidth}
@@ -1773,7 +1896,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   x={node.x}
                   y={node.y}
                   width={node.isVerticalChild ? config.nodeWidth * 0.85 : config.nodeWidth}
-                  height={node.isVerticalChild ? config.nodeHeight * 0.85 : config.nodeHeight}
+                  height={node.isVerticalChild ? config.nodeHeight * 0.85 : (node.nodeData.type === 'org' ? (showPositionEmail ? config.nodeHeight + 25 : config.nodeHeight) : config.nodeHeight)}
                   shape={config.nodeShape}
                   layout={config.layout}
                   isCollapsed={node.isCollapsed}
@@ -1798,17 +1921,13 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                   }}
                   theme={backgroundOption}
                   isVerticalChild={node.isVerticalChild}
+                  showPositionEmail={showPositionEmail}
+                  showNotesOnChart={showNotesOnChart}
                 />
               ))}
             </g>
           </motion.g>
         </svg>
-
-        {/* Drag Helper Tip overlay */}
-        <div className="absolute top-18 right-4 z-5 text-[10px] text-slate-400 bg-white/60 dark:bg-slate-900/40 px-2 py-1 rounded-md border border-slate-200/50 dark:border-slate-800/40 flex items-center gap-1 backdrop-blur-[2px]">
-          <Info className="w-3 h-3 text-slate-400" />
-          <span>Drag to pan • Scroll to zoom</span>
-        </div>
       </div>
 
       {/* 3. Collapsible Right Sidebar: Node Information (Shown ONLY when a node is selected) */}
@@ -2414,21 +2533,35 @@ export const OrgChart: React.FC<OrgChartProps> = ({
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 font-sans"
+              className={`border rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 font-sans ${
+                isDarkCanvas
+                  ? 'bg-slate-900 border-slate-800 text-slate-100'
+                  : 'bg-white border-slate-200 text-slate-900'
+              }`}
             >
-              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div className={`flex items-center justify-between border-b pb-3 ${
+                isDarkCanvas ? 'border-slate-800' : 'border-slate-200'
+              }`}>
                 <div>
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                  <h3 className={`text-sm font-bold flex items-center gap-2 ${
+                    isDarkCanvas ? 'text-slate-100' : 'text-slate-900'
+                  }`}>
                     <UserPlus className="w-4 h-4 text-indigo-500" />
                     Add Direct Report / Sub-node
                   </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Parent: <span className="font-semibold text-slate-700 dark:text-slate-300">{addNodeParent.name}</span>
+                  <p className={`text-xs mt-0.5 ${
+                    isDarkCanvas ? 'text-slate-400' : 'text-slate-500'
+                  }`}>
+                    Parent: <span className={`font-semibold ${
+                      isDarkCanvas ? 'text-slate-200' : 'text-slate-700'
+                    }`}>{addNodeParent.name}</span>
                   </p>
                 </div>
                 <button
                   onClick={() => setAddNodeParent(null)}
-                  className="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400"
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                    isDarkCanvas ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-100 text-slate-500'
+                  }`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2444,7 +2577,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 className="space-y-3"
               >
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                    isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                  }`}>
                     Node Category
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -2453,10 +2588,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                         key={t}
                         type="button"
                         onClick={() => setNewNodeForm((prev) => ({ ...prev, type: t }))}
-                        className={`py-1.5 px-2 text-xs font-semibold rounded-lg border text-center capitalize transition-colors ${
+                        className={`py-1.5 px-2 text-xs font-semibold rounded-lg border text-center capitalize transition-colors cursor-pointer ${
                           newNodeForm.type === t
-                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                            : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
+                            : (isDarkCanvas ? 'border-slate-800 text-slate-400 hover:bg-slate-800' : 'border-slate-200 text-slate-600 hover:bg-slate-100')
                         }`}
                       >
                         {t}
@@ -2466,7 +2601,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                    isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                  }`}>
                     Full Name <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -2475,13 +2612,19 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                     value={newNodeForm.name}
                     onChange={(e) => setNewNodeForm((prev) => ({ ...prev, name: e.target.value }))}
                     placeholder={newNodeForm.type === 'department' ? 'e.g. Quality Assurance' : 'e.g. Alex Morgan'}
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className={`w-full text-xs p-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                      isDarkCanvas
+                        ? 'border-slate-800 bg-slate-950 text-slate-100 placeholder:text-slate-600'
+                        : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                    }`}
                   />
                 </div>
 
                 {newNodeForm.type !== 'department' && (
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                      isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                    }`}>
                       Job Title / Role
                     </label>
                     <input
@@ -2489,14 +2632,20 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                       value={newNodeForm.role}
                       onChange={(e) => setNewNodeForm((prev) => ({ ...prev, role: e.target.value }))}
                       placeholder="e.g. Senior Software Engineer"
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className={`w-full text-xs p-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                        isDarkCanvas
+                          ? 'border-slate-800 bg-slate-950 text-slate-100 placeholder:text-slate-600'
+                          : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                      }`}
                     />
                   </div>
                 )}
 
                 {newNodeForm.type === 'department' && (
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                      isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                    }`}>
                       Accent Color
                     </label>
                     <div className="flex gap-2">
@@ -2505,7 +2654,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                           key={c}
                           type="button"
                           onClick={() => setNewNodeForm((prev) => ({ ...prev, departmentColor: c }))}
-                          className={`w-6 h-6 rounded-full transition-transform ${newNodeForm.departmentColor === c ? 'scale-125 ring-2 ring-offset-2 ring-indigo-500' : 'hover:scale-110'}`}
+                          className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${newNodeForm.departmentColor === c ? 'scale-125 ring-2 ring-offset-2 ring-indigo-500' : 'hover:scale-110'}`}
                           style={{ backgroundColor: c }}
                         />
                       ))}
@@ -2515,7 +2664,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                      isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                    }`}>
                       Email
                     </label>
                     <input
@@ -2523,11 +2674,17 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                       value={newNodeForm.email}
                       onChange={(e) => setNewNodeForm((prev) => ({ ...prev, email: e.target.value }))}
                       placeholder="alex@company.com"
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className={`w-full text-xs p-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                        isDarkCanvas
+                          ? 'border-slate-800 bg-slate-950 text-slate-100 placeholder:text-slate-600'
+                          : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                      }`}
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                    <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                      isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                    }`}>
                       Location
                     </label>
                     <input
@@ -2535,13 +2692,19 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                       value={newNodeForm.location}
                       onChange={(e) => setNewNodeForm((prev) => ({ ...prev, location: e.target.value }))}
                       placeholder="San Francisco, CA"
-                      className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      className={`w-full text-xs p-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                        isDarkCanvas
+                          ? 'border-slate-800 bg-slate-950 text-slate-100 placeholder:text-slate-600'
+                          : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                      }`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  <label className={`block text-[11px] font-bold uppercase tracking-wider mb-1 ${
+                    isDarkCanvas ? 'text-slate-400' : 'text-slate-600'
+                  }`}>
                     Notes / Annotations
                   </label>
                   <textarea
@@ -2549,21 +2712,29 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                     value={newNodeForm.notes}
                     onChange={(e) => setNewNodeForm((prev) => ({ ...prev, notes: e.target.value }))}
                     placeholder="Attach optional initial note or comments..."
-                    className="w-full text-xs p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                    className={`w-full text-xs p-2.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none ${
+                      isDarkCanvas
+                        ? 'border-slate-800 bg-slate-950 text-slate-100 placeholder:text-slate-600'
+                        : 'border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400'
+                    }`}
                   />
                 </div>
 
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+                <div className={`flex items-center justify-end gap-2 pt-3 border-t ${
+                  isDarkCanvas ? 'border-slate-800' : 'border-slate-200'
+                }`}>
                   <button
                     type="button"
                     onClick={() => setAddNodeParent(null)}
-                    className="px-4 py-2 text-xs font-semibold rounded-xl text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                    className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
+                      isDarkCanvas ? 'text-slate-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors flex items-center gap-1.5"
+                    className="px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add Node

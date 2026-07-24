@@ -17,6 +17,10 @@ interface OrgChartLinkProps {
   layout: ChartLayout;
   nodeWidth: number;
   nodeHeight: number;
+  sourceWidth?: number;
+  sourceHeight?: number;
+  targetWidth?: number;
+  targetHeight?: number;
   color?: string;
   isHighlighted?: boolean;
   isAssistantLink?: boolean;
@@ -32,11 +36,20 @@ export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
   layout,
   nodeWidth,
   nodeHeight,
+  sourceWidth,
+  sourceHeight,
+  targetWidth,
+  targetHeight,
   color = '#cbd5e1', // slate-300
   isHighlighted = false,
   isAssistantLink = false,
   isDimmed = false,
 }) => {
+  const sW = sourceWidth || nodeWidth;
+  const sH = sourceHeight || nodeHeight;
+  const tW = targetWidth || nodeWidth;
+  const tH = targetHeight || nodeHeight;
+
   // Calculate exact connection points based on node dimensions and layout
   let sX = 0;
   let sY = 0;
@@ -49,47 +62,47 @@ export const OrgChartLink: React.FC<OrgChartLinkProps> = ({
       if (targetX < sourceX) {
         // Assistant is on the left
         sX = sourceX;
-        sY = sourceY + nodeHeight / 2;
-        tX = targetX + nodeWidth;
-        tY = targetY + nodeHeight / 2;
+        sY = sourceY + sH / 2;
+        tX = targetX + tW;
+        tY = targetY + tH / 2;
       } else {
         // Assistant is on the right
-        sX = sourceX + nodeWidth;
-        sY = sourceY + nodeHeight / 2;
+        sX = sourceX + sW;
+        sY = sourceY + sH / 2;
         tX = targetX;
-        tY = targetY + nodeHeight / 2;
+        tY = targetY + tH / 2;
       }
     } else {
       // Above/below connection
       if (targetY < sourceY) {
         // Assistant is above
-        sX = sourceX + nodeWidth / 2;
+        sX = sourceX + sW / 2;
         sY = sourceY;
-        tX = targetX + nodeWidth / 2;
-        tY = targetY + nodeHeight;
+        tX = targetX + tW / 2;
+        tY = targetY + tH;
       } else {
         // Assistant is below
-        sX = sourceX + nodeWidth / 2;
-        sY = sourceY + nodeHeight;
-        tX = targetX + nodeWidth / 2;
+        sX = sourceX + sW / 2;
+        sY = sourceY + sH;
+        tX = targetX + tW / 2;
         tY = targetY;
       }
     }
   } else {
     if (layout === 'vertical') {
       // Parent bottom-center
-      sX = sourceX + nodeWidth / 2;
-      sY = sourceY + nodeHeight;
+      sX = sourceX + sW / 2;
+      sY = sourceY + sH;
       // Child top-center
-      tX = targetX + nodeWidth / 2;
+      tX = targetX + tW / 2;
       tY = targetY;
     } else {
       // Parent right-center
-      sX = sourceX + nodeWidth;
-      sY = sourceY + nodeHeight / 2;
+      sX = sourceX + sW;
+      sY = sourceY + sH / 2;
       // Child left-center
       tX = targetX;
-      tY = targetY + nodeHeight / 2;
+      tY = targetY + tH / 2;
     }
   }
 

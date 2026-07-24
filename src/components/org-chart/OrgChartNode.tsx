@@ -26,6 +26,8 @@ interface OrgChartNodeProps {
   theme?: 'white' | 'light' | 'dark' | 'black';
   isVerticalChild?: boolean;
   isDimmed?: boolean;
+  showPositionEmail?: boolean;
+  showNotesOnChart?: boolean;
 }
 
 export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
@@ -46,6 +48,8 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   theme = 'light',
   isVerticalChild = false,
   isDimmed = false,
+  showPositionEmail = false,
+  showNotesOnChart = true,
 }) => {
   const isOrg = node.type === 'org';
   const isDept = node.type === 'department';
@@ -163,18 +167,19 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
 
   // Main Node Content Renderers depending on Shape
   const renderCardShape = () => {
+    const compact = !showPositionEmail;
     return (
       <div
         className={`w-full h-full ${nodeBg} border ${borderClass} ${isVerticalChild ? 'rounded-none border-t-0' : 'rounded-xl'} relative overflow-hidden flex flex-col justify-between transition-all duration-300 ${ringColor}`}
         style={{ borderLeft: `5px solid ${accentColor}` }}
       >
-        <div className={`${isVerticalChild ? 'p-1.5 gap-2' : 'p-3 gap-2.5'} flex items-start relative`}>
+        <div className={`${isVerticalChild ? 'p-1.5 gap-2' : compact ? 'p-2 gap-2' : 'p-3 gap-2.5'} flex items-start relative`}>
           {node.notes && (
             <div
-              className="absolute top-1.5 right-1.5 p-1 bg-amber-500/15 dark:bg-amber-400/20 text-amber-600 dark:text-amber-400 rounded-md border border-amber-500/30 flex items-center justify-center shadow-xs"
+              className={`absolute ${compact ? 'top-1 right-1 p-0.5' : 'top-1.5 right-1.5 p-1'} bg-amber-500/15 dark:bg-amber-400/20 text-amber-600 dark:text-amber-400 rounded-md border border-amber-500/30 flex items-center justify-center shadow-xs`}
               title="Has attached note"
             >
-              <FileText className="w-3 h-3" />
+              <FileText className={`${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'}`} />
             </div>
           )}
           {/* Avatar / Logo / Icon Container */}
@@ -184,12 +189,12 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               alt={node.name}
               crossOrigin="anonymous"
               className={`${
-                isVerticalChild ? 'w-7 h-7' : isOrg ? 'w-11 h-11' : 'w-10 h-10'
-              } rounded-lg object-contain bg-white p-0.5 border border-slate-200/80 shadow-xs flex-shrink-0`}
+                isVerticalChild ? 'w-7 h-7' : compact ? (isOrg ? 'w-9 h-9' : 'w-8 h-8') : isOrg ? 'w-11 h-11' : 'w-10 h-10'
+              } ${isPerson ? 'rounded-full object-cover' : 'rounded-lg object-contain bg-white p-0.5'} border border-slate-200/80 shadow-xs flex-shrink-0`}
             />
           ) : isPerson ? (
             <div
-              className={`${isVerticalChild ? 'w-7 h-7 text-[9px]' : 'w-11 h-11 text-sm'} rounded-full bg-gradient-to-br ${getAvatarBg(
+              className={`${isVerticalChild ? 'w-7 h-7 text-[9px]' : compact ? (isOrg ? 'w-9 h-9 text-xs' : 'w-8 h-8 text-xs') : 'w-11 h-11 text-sm'} rounded-full bg-gradient-to-br ${getAvatarBg(
                 node.name
               )} text-white flex items-center justify-center font-bold border-2 border-white shadow-sm flex-shrink-0`}
             >
@@ -197,10 +202,10 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             </div>
           ) : (
             <div
-              className={`${isVerticalChild ? 'w-7 h-7' : 'w-10 h-10'} rounded-lg flex items-center justify-center text-white flex-shrink-0 shadow-xs`}
+              className={`${isVerticalChild ? 'w-7 h-7' : compact ? (isOrg ? 'w-9 h-9' : 'w-8 h-8') : 'w-10 h-10'} rounded-lg flex items-center justify-center text-white flex-shrink-0 shadow-xs`}
               style={{ backgroundColor: accentColor }}
             >
-              {isOrg ? <Building2 className={`${isVerticalChild ? 'w-3.5 h-3.5' : 'w-5 h-5'}`} /> : <Layers className={`${isVerticalChild ? 'w-3.5 h-3.5' : 'w-5 h-5'}`} />}
+              {isOrg ? <Building2 className={`${isVerticalChild || compact ? 'w-4 h-4' : 'w-5 h-5'}`} /> : <Layers className={`${isVerticalChild || compact ? 'w-3.5 h-3.5' : 'w-5 h-5'}`} />}
             </div>
           )}
 
@@ -210,18 +215,22 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               <h4
                 className={`${
                   isOrg
-                    ? 'text-base font-extrabold tracking-tight'
+                    ? compact
+                      ? 'text-sm font-extrabold tracking-tight line-clamp-1'
+                      : 'text-base font-extrabold tracking-tight'
+                    : compact
+                    ? 'text-xs font-bold line-clamp-1'
                     : isVerticalChild
                     ? 'text-xs font-semibold'
                     : 'text-sm font-bold'
-                } line-clamp-2 leading-tight break-words ${textClass}`}
+                } leading-tight break-words ${textClass}`}
                 style={{ color: textColor }}
                 title={node.name}
               >
                 {node.name}
               </h4>
             </div>
-            {isPerson && node.role && (
+            {showPositionEmail && isPerson && node.role && (
               <p
                 className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium flex items-center gap-1 mt-0.5 truncate ${roleClass}`}
                 style={{ color: roleColor }}
@@ -229,7 +238,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
                 <Briefcase className={`${isVerticalChild ? 'w-2.5 h-2.5' : 'w-3 h-3'} flex-shrink-0`} /> {node.role}
               </p>
             )}
-            {!isPerson && node.role && (
+            {showPositionEmail && !isPerson && node.role && (
               <p
                 className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-semibold mt-0.5 truncate ${roleClass}`}
                 style={{ color: roleColor }}
@@ -237,7 +246,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
                 {node.role}
               </p>
             )}
-            {!isPerson && !node.role && (
+            {showPositionEmail && !isPerson && !node.role && (
               <p
                 className={`${isVerticalChild ? 'text-[9px]' : 'text-xs'} font-medium mt-0.5 ${roleClass}`}
                 style={{ color: roleColor }}
@@ -247,25 +256,42 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
             )}
 
             {/* Top section metadata */}
-            <div className="flex flex-wrap items-center gap-1.5 mt-1">
-              {node.details?.email && (
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-0.5 truncate max-w-[150px]">
-                  <Mail className="w-2.5 h-2.5 text-slate-400 flex-shrink-0" />
-                  {node.details.email}
-                </span>
-              )}
-              {node.details?.budget && !isVerticalChild && (
-                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                  theme === 'dark' || theme === 'black'
-                    ? 'bg-indigo-950/70 text-indigo-300 border border-indigo-900/60'
-                    : 'bg-indigo-50/90 text-indigo-800 border border-indigo-200/80'
-                }`}>
-                  {node.details.budget}
-                </span>
-              )}
-            </div>
+            {showPositionEmail && (
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                {node.details?.email && (
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-0.5 truncate max-w-[150px]">
+                    <Mail className="w-2.5 h-2.5 text-slate-400 flex-shrink-0" />
+                    {node.details.email}
+                  </span>
+                )}
+                {node.details?.budget && !isVerticalChild && (
+                  <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
+                    theme === 'dark' || theme === 'black'
+                      ? 'bg-indigo-950/70 text-indigo-300 border border-indigo-900/60'
+                      : 'bg-indigo-50/90 text-indigo-800 border border-indigo-200/80'
+                  }`}>
+                    {node.details.budget}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Note Text Banner (Visible when showNotesOnChart is true) */}
+        {showNotesOnChart && node.notes && (
+          <div
+            className={`mx-2.5 mb-1.5 px-2 py-1 rounded-md border text-[10px] italic flex items-center gap-1 leading-tight ${
+              theme === 'dark' || theme === 'black'
+                ? 'bg-amber-950/40 text-amber-300 border-amber-900/60'
+                : 'bg-amber-50 text-amber-900 border-amber-200'
+            }`}
+            title={`Note: ${node.notes}`}
+          >
+            <FileText className="w-3 h-3 text-amber-500 flex-shrink-0" />
+            <span className="truncate">{node.notes}</span>
+          </div>
+        )}
 
         {/* Footer info/badges - Clickable to expand/collapse if has children */}
         <div
@@ -275,12 +301,12 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               onToggleCollapse(node.id);
             }
           }}
-          className={`${isVerticalChild ? 'px-2 py-1 text-[8px]' : 'px-3 py-1.5 text-[10px]'} flex items-center justify-between text-slate-500 dark:text-slate-400 ${footerBg} ${hasChildren ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150' : ''}`}
+          className={`${isVerticalChild || compact ? 'px-2 py-1 text-[8px]' : 'px-3 py-1.5 text-[10px]'} flex items-center justify-between text-slate-500 dark:text-slate-400 ${footerBg} ${hasChildren ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors duration-150' : ''}`}
         >
           {/* Location in bottom left */}
           {node.details?.location ? (
             <span className="flex items-center gap-1 font-medium truncate max-w-[130px]">
-              <MapPin className="w-3 h-3 text-indigo-500 dark:text-indigo-400 flex-shrink-0" />
+              <MapPin className={`${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} text-indigo-500 dark:text-indigo-400 flex-shrink-0`} />
               {node.details.location}
             </span>
           ) : node.details?.employeeCount ? (
@@ -303,7 +329,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               </span>
             </div>
           ) : (
-            isPerson && node.details?.skills && node.details.skills.length > 0 && !isVerticalChild && (
+            isPerson && node.details?.skills && node.details.skills.length > 0 && !isVerticalChild && showPositionEmail && (
               <span className={`px-1.5 py-0.5 rounded-full font-medium ${badgeBg}`}>
                 {node.details.skills[0]}
               </span>
@@ -315,9 +341,10 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   };
 
   const renderCapsuleShape = () => {
+    const compact = !showPositionEmail;
     return (
       <div
-        className={`w-full h-full ${nodeBg} border ${borderClass} ${isVerticalChild ? 'rounded-md' : 'rounded-full'} flex items-center ${isVerticalChild ? 'p-1.5 gap-2' : 'p-2 gap-3'} transition-all duration-300 ${ringColor} relative`}
+        className={`w-full h-full ${nodeBg} border ${borderClass} ${isVerticalChild ? 'rounded-md' : 'rounded-full'} flex items-center ${compact ? 'p-1.5 gap-2' : isVerticalChild ? 'p-1.5 gap-2' : 'p-2 gap-3'} transition-all duration-300 ${ringColor} relative`}
         style={{ borderLeft: `6px solid ${accentColor}` }}
       >
         {isPerson ? (
@@ -326,11 +353,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               src={node.avatar}
               alt={node.name}
               crossOrigin="anonymous"
-              className={`${isVerticalChild ? 'w-8 h-8' : 'w-12 h-12'} rounded-full object-cover border-2 border-white shadow-sm flex-shrink-0`}
+              className={`${compact ? 'w-8 h-8' : isVerticalChild ? 'w-8 h-8' : 'w-12 h-12'} rounded-full object-cover border-2 border-white shadow-sm flex-shrink-0`}
             />
           ) : (
             <div
-              className={`${isVerticalChild ? 'w-8 h-8 text-[10px]' : 'w-12 h-12 text-sm'} rounded-full bg-gradient-to-br ${getAvatarBg(
+              className={`${compact ? 'w-8 h-8 text-[10px]' : isVerticalChild ? 'w-8 h-8 text-[10px]' : 'w-12 h-12 text-sm'} rounded-full bg-gradient-to-br ${getAvatarBg(
                 node.name
               )} text-white flex items-center justify-center font-bold border-2 border-white shadow-sm flex-shrink-0`}
             >
@@ -339,27 +366,39 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
           )
         ) : (
           <div
-            className={`${isVerticalChild ? 'w-8 h-8' : 'w-12 h-12'} rounded-full flex items-center justify-center text-white flex-shrink-0 border-2 border-white shadow-sm`}
+            className={`${compact ? 'w-8 h-8' : isVerticalChild ? 'w-8 h-8' : 'w-12 h-12'} rounded-full flex items-center justify-center text-white flex-shrink-0 border-2 border-white shadow-sm`}
             style={{ backgroundColor: accentColor }}
           >
-            {isOrg ? <Building2 className={`${isVerticalChild ? 'w-4 h-4' : 'w-5 h-5'}`} /> : <Layers className={`${isVerticalChild ? 'w-4 h-4' : 'w-5 h-5'}`} />}
+            {isOrg ? <Building2 className={`${compact || isVerticalChild ? 'w-4 h-4' : 'w-5 h-5'}`} /> : <Layers className={`${compact || isVerticalChild ? 'w-4 h-4' : 'w-5 h-5'}`} />}
           </div>
         )}
 
         <div className={`flex-1 min-w-0 ${hasChildren ? 'pr-12' : 'pr-2'}`}>
           <h4
-            className={`${isVerticalChild ? 'text-xs' : 'text-sm'} font-bold line-clamp-2 leading-tight break-words ${textClass}`}
+            className={`${
+              isOrg
+                ? compact
+                  ? 'text-xs font-extrabold line-clamp-1'
+                  : 'text-sm font-extrabold'
+                : compact
+                ? 'text-[11px] font-bold line-clamp-1'
+                : isVerticalChild
+                ? 'text-xs font-semibold'
+                : 'text-sm font-bold'
+            } leading-tight break-words ${textClass}`}
             style={{ color: textColor }}
             title={node.name}
           >
             {node.name}
           </h4>
-          <p
-            className={`${isVerticalChild ? 'text-[10px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}
-            style={{ color: roleColor }}
-          >
-            {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
-          </p>
+          {showPositionEmail && (
+            <p
+              className={`${isVerticalChild ? 'text-[10px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}
+              style={{ color: roleColor }}
+            >
+              {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
+            </p>
+          )}
         </div>
 
         {hasChildren && node.children && (
@@ -383,6 +422,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   };
 
   const renderCircleShape = () => {
+    const compact = !showPositionEmail;
     return (
       <div
         className={`w-full h-full ${nodeBg} border-2 ${borderClass} ${isVerticalChild ? 'rounded-md' : 'rounded-full'} flex flex-col items-center justify-center p-2 text-center transition-all duration-300 ${ringColor} relative`}
@@ -394,11 +434,11 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               src={node.avatar}
               alt={node.name}
               crossOrigin="anonymous"
-              className={`${isVerticalChild ? 'w-10 h-10' : 'w-16 h-16'} rounded-full object-cover border-2 border-slate-100 shadow-inner flex-shrink-0 mb-1`}
+              className={`${compact ? 'w-10 h-10' : isVerticalChild ? 'w-10 h-10' : 'w-16 h-16'} rounded-full object-cover border-2 border-slate-100 shadow-inner flex-shrink-0 mb-1`}
             />
           ) : (
             <div
-              className={`${isVerticalChild ? 'w-10 h-10 text-[10px]' : 'w-16 h-16 text-lg'} rounded-full bg-gradient-to-br ${getAvatarBg(
+              className={`${compact ? 'w-10 h-10 text-[10px]' : isVerticalChild ? 'w-10 h-10 text-[10px]' : 'w-16 h-16 text-lg'} rounded-full bg-gradient-to-br ${getAvatarBg(
                 node.name
               )} text-white flex items-center justify-center font-bold border-2 border-slate-100 shadow-inner flex-shrink-0 mb-1`}
             >
@@ -407,27 +447,39 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
           )
         ) : (
           <div
-            className={`${isVerticalChild ? 'w-10 h-10' : 'w-16 h-16'} rounded-full flex items-center justify-center text-white flex-shrink-0 mb-1 shadow-inner`}
+            className={`${compact ? 'w-10 h-10' : isVerticalChild ? 'w-10 h-10' : 'w-16 h-16'} rounded-full flex items-center justify-center text-white flex-shrink-0 mb-1 shadow-inner`}
             style={{ backgroundColor: accentColor }}
           >
-            {isOrg ? <Building2 className={`${isVerticalChild ? 'w-5 h-5' : 'w-7 h-7'}`} /> : <Layers className={`${isVerticalChild ? 'w-5 h-5' : 'w-7 h-7'}`} />}
+            {isOrg ? <Building2 className={`${compact || isVerticalChild ? 'w-5 h-5' : 'w-7 h-7'}`} /> : <Layers className={`${compact || isVerticalChild ? 'w-5 h-5' : 'w-7 h-7'}`} />}
           </div>
         )}
 
         <div className="w-full px-1.5">
           <h4
-            className={`${isVerticalChild ? 'text-[10px]' : 'text-xs'} font-bold line-clamp-2 leading-tight break-words ${textClass}`}
+            className={`${
+              isOrg
+                ? compact
+                  ? 'text-xs font-extrabold line-clamp-1'
+                  : 'text-xs font-extrabold'
+                : compact
+                ? 'text-[10px] font-bold line-clamp-1'
+                : isVerticalChild
+                ? 'text-[10px]'
+                : 'text-xs font-bold'
+            } leading-tight break-words ${textClass}`}
             style={{ color: textColor }}
             title={node.name}
           >
             {node.name}
           </h4>
-          <p
-            className={`${isVerticalChild ? 'text-[8px]' : 'text-[9px]'} truncate ${roleClass}`}
-            style={{ color: roleColor }}
-          >
-            {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
-          </p>
+          {showPositionEmail && (
+            <p
+              className={`${isVerticalChild ? 'text-[8px]' : 'text-[9px]'} truncate ${roleClass}`}
+              style={{ color: roleColor }}
+            >
+              {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
+            </p>
+          )}
         </div>
 
         {hasChildren && node.children && (
@@ -451,25 +503,39 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
   };
 
   const renderMinimalShape = () => {
+    const compact = !showPositionEmail;
     return (
       <div
-        className={`w-full h-full ${nodeBg} border-b-2 ${isVerticalChild ? 'p-1.5' : 'p-2.5'} flex flex-col justify-between transition-all duration-300 hover:opacity-90 ${ringColor} rounded-sm shadow-2xs`}
+        className={`w-full h-full ${nodeBg} border-b-2 ${compact || isVerticalChild ? 'p-1.5' : 'p-2.5'} flex flex-col justify-between transition-all duration-300 hover:opacity-90 ${ringColor} rounded-sm shadow-2xs`}
         style={{ borderBottomColor: accentColor }}
       >
         <div className="flex justify-between items-start">
           <div className="min-w-0 pr-1">
-            <h4 className={`${isVerticalChild ? 'text-[11px]' : 'text-xs'} font-bold line-clamp-2 leading-tight break-words ${textClass}`} title={node.name}>
+            <h4
+              className={`${
+                isOrg
+                  ? compact
+                    ? 'text-xs font-extrabold line-clamp-1'
+                    : 'text-sm font-extrabold'
+                  : compact || isVerticalChild
+                  ? 'text-[11px] font-bold line-clamp-1'
+                  : 'text-xs font-bold'
+              } leading-tight break-words ${textClass}`}
+              title={node.name}
+            >
               {node.name}
             </h4>
-            <p className={`${isVerticalChild ? 'text-[9px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}>
-              {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
-            </p>
+            {showPositionEmail && (
+              <p className={`${isVerticalChild ? 'text-[9px]' : 'text-[11px]'} font-medium truncate ${roleClass}`}>
+                {isPerson ? node.role : isDept ? 'Department' : (node.role || 'Organization')}
+              </p>
+            )}
           </div>
           {isPerson && node.avatar && (
             <img
               src={node.avatar}
               alt={node.name}
-              className={`${isVerticalChild ? 'w-4 h-4' : 'w-6 h-6'} rounded-full object-cover border border-slate-200 flex-shrink-0`}
+              className={`${compact || isVerticalChild ? 'w-4 h-4' : 'w-6 h-6'} rounded-full object-cover border border-slate-200 flex-shrink-0`}
             />
           )}
         </div>
@@ -480,7 +546,7 @@ export const OrgChartNode: React.FC<OrgChartNodeProps> = ({
               e.stopPropagation();
               onToggleCollapse(node.id);
             }}
-            className="flex items-center justify-end text-[10px] text-slate-400 font-mono mt-1"
+            className="flex items-center justify-end text-[10px] text-slate-400 font-mono mt-0.5"
           >
             <div className={`flex items-center gap-1 px-1.5 py-0.5 rounded-full font-bold border transition-transform hover:scale-105 active:scale-95 ${badgeBg}`}>
               <span className="text-[10px] leading-none font-extrabold text-indigo-500 dark:text-indigo-400">
