@@ -125,6 +125,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
   // Sidebar collapse state
   const [isRightSidebarCollapsed, setIsRightSidebarCollapsed] = useState(false);
+  const [fitRequested, setFitRequested] = useState(1);
+  const lastToggledNodeIdRef = useRef<string | null>(null);
 
   // Right-click context menu and toast states
   const [contextMenu, setContextMenu] = useState<{
@@ -477,6 +479,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
   // Handle expand/collapse toggle
   const handleToggleCollapse = (id: string) => {
+    lastToggledNodeIdRef.current = id;
     setCollapsedNodeIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -783,21 +786,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     };
   }, [chartData, collapsedNodeIds, config.layout, config.nodeShape, config.nodeWidth, config.nodeHeight, config.verticalSpacing, config.horizontalSpacing]);
 
-  // Keep a ref of current layout bounds to avoid stale closures in handleFitToScreen timeouts
-  const boundsRef = useRef({
-    minBoundX: 0,
-    maxBoundX: 800,
-    minBoundY: 0,
-    maxBoundY: 600,
-  });
-
-  useEffect(() => {
-    boundsRef.current = { minBoundX, maxBoundX, minBoundY, maxBoundY };
-  }, [minBoundX, maxBoundX, minBoundY, maxBoundY]);
-
   // Center/Fit algorithm: precisely positions and scales the entire visible tree in view
   const handleFitToScreen = useCallback(() => {
-    const { minBoundX, maxBoundX, minBoundY, maxBoundY } = boundsRef.current;
     const chartWidth = maxBoundX - minBoundX;
     const chartHeight = maxBoundY - minBoundY;
 
@@ -806,9 +796,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const containerW = dimensions.width || 800;
     const containerH = dimensions.height || 600;
 
-    const paddingTop = 85; // Top clearance below floating search/toolbar
-    const paddingBottom = 45; // Clearance above bottom bar
-    const paddingHorizontal = 50;
+    const paddingTop = 75; // Top clearance below floating search/toolbar
+    const paddingBottom = 40; // Clearance above bottom bar
+    const paddingHorizontal = 40;
 
     const availW = Math.max(200, containerW - paddingHorizontal * 2);
     const availH = Math.max(200, containerH - paddingTop - paddingBottom);
@@ -816,24 +806,35 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const scaleX = availW / chartWidth;
     const scaleY = availH / chartHeight;
     const fitScale = Math.min(scaleX, scaleY);
-    // Allow zooming in up to 1.15x when fewer levels/collapsed nodes are displayed, so nodes remain clear and legible
     const nextScale = Math.max(0.05, Math.min(1.15, fitScale));
 
     const chartCenterX = (minBoundX + maxBoundX) / 2;
-    const chartCenterY = (minBoundY + maxBoundY) / 2;
-
     const targetContainerX = containerW / 2;
-    const targetContainerY = paddingTop + availH / 2;
+    let nextTranslateX = targetContainerX - chartCenterX * nextScale;
 
-    const nextTranslateX = targetContainerX - chartCenterX * nextScale;
-    const nextTranslateY = targetContainerY - chartCenterY * nextScale;
+    let nextTranslateY = 0;
+
+    if (config.layout === 'vertical') {
+      // In vertical layout, position the top of the chart near top padding so the root node stays at top of screen
+      // instead of being pushed down into the middle/bottom
+      nextTranslateY = (paddingTop + 25) - minBoundY * nextScale;
+    } else {
+      // In horizontal layout, center vertically
+      const chartCenterY = (minBoundY + maxBoundY) / 2;
+      const targetContainerY = paddingTop + availH / 2;
+      nextTranslateY = targetContainerY - chartCenterY * nextScale;
+
+      if (chartWidth * nextScale < availW) {
+        nextTranslateX = (paddingHorizontal + 25) - minBoundX * nextScale;
+      }
+    }
 
     setZoomState({
       translateX: nextTranslateX,
       translateY: nextTranslateY,
       scale: nextScale,
     });
-  }, [dimensions.width, dimensions.height]);
+  }, [minBoundX, maxBoundX, minBoundY, maxBoundY, dimensions.width, dimensions.height, config.layout]);
 
   // Helper to calculate max levels expanded in a tree
   const getExpandedLevels = (node: OrgChartNodeData, collapsedSet: Set<string>): number => {
@@ -849,7 +850,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   };
 
   // Center and scale a given array of nodes so they fit and align in the center of the viewport
-  const fitNodesToScreen = useCallback((nodesToFit: LayoutNode[]) => {
+  const fitNodesToScreen = useCallback((nodesToFit: any[]) => {
     if (!nodesToFit || nodesToFit.length === 0) {
       handleFitToScreen();
       return;
@@ -880,9 +881,9 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const containerW = dimensions.width || 800;
     const containerH = dimensions.height || 600;
 
-    const paddingTop = 90;
-    const paddingBottom = 60;
-    const paddingHorizontal = 60;
+    const paddingTop = 85;
+    const paddingBottom = 45;
+    const paddingHorizontal = 50;
 
     const availW = Math.max(200, containerW - paddingHorizontal * 2);
     const availH = Math.max(200, containerH - paddingTop - paddingBottom);
@@ -891,13 +892,14 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const scaleY = availH / hlHeight;
     const fitScale = Math.min(scaleX, scaleY);
 
-    const scale = Math.max(0.15, Math.min(0.95, fitScale));
+    const scale = Math.max(0.2, Math.min(1.0, fitScale));
 
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
 
     const targetContainerX = containerW / 2;
-    const targetContainerY = paddingTop + availH / 2;
+    // In vertical layout, position focused target at 38% of container height so expanded children fan out below
+    const targetContainerY = config.layout === 'vertical' ? (paddingTop + availH * 0.38) : (paddingTop + availH / 2);
 
     const translateX = targetContainerX - centerX * scale;
     const translateY = targetContainerY - centerY * scale;
@@ -907,10 +909,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       translateY,
       scale,
     });
-  }, [dimensions.width, dimensions.height, config.nodeWidth, config.nodeHeight]);
+  }, [dimensions.width, dimensions.height, config.nodeWidth, config.nodeHeight, config.layout, handleFitToScreen]);
 
-  // Center and fit highlighted node and its branch on screen
-  const handleCenterOnNode = (nodeId: string) => {
+  // Center and fit target node and its direct children on screen
+  const handleCenterOnNode = useCallback((nodeId: string) => {
     if (!nodeId) {
       handleFitToScreen();
       return;
@@ -925,17 +927,22 @@ export const OrgChart: React.FC<OrgChartProps> = ({
       return;
     }
 
-    // Include target node and all nodes along its ancestor / branch path
-    const highlightedNodes = layoutNodes.filter(
-      (n) => n.id === targetNode.id || isNodeOnBranchPath(n.id)
+    // Include target node and its direct children / assistants that are currently visible in layout
+    const childrenAndSelf = layoutNodes.filter(
+      (n) => n.id === targetNode.id || n.nodeData.parentId === targetNode.id || (targetNode.nodeData.children && targetNode.nodeData.children.some((c) => c.id === n.id))
     );
 
-    if (highlightedNodes.length > 0) {
-      fitNodesToScreen(highlightedNodes);
-    } else {
-      fitNodesToScreen([targetNode]);
+    fitNodesToScreen(childrenAndSelf.length > 0 ? childrenAndSelf : [targetNode]);
+  }, [layoutNodes, chartData.id, fitNodesToScreen, handleFitToScreen]);
+
+  // Auto-fit when a node is toggled/expanded
+  useEffect(() => {
+    if (lastToggledNodeIdRef.current) {
+      const targetId = lastToggledNodeIdRef.current;
+      lastToggledNodeIdRef.current = null;
+      handleCenterOnNode(targetId);
     }
-  };
+  }, [layoutNodes, handleCenterOnNode]);
 
   // Auto-fit highlighted nodes when search query changes
   useEffect(() => {
@@ -945,15 +952,12 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         fitNodesToScreen(highlighted);
       }
     }
-  }, [searchQuery, layoutNodes]);
+  }, [searchQuery, layoutNodes, fitNodesToScreen]);
 
   // On first load, dataset change, layout orientation, or structural change: fit chart to screen
   useEffect(() => {
-    const timer = setTimeout(() => {
-      handleFitToScreen();
-    }, 80);
-    return () => clearTimeout(timer);
-  }, [dimensions.width, dimensions.height, config.layout, chartData.id, collapsedNodeIds]);
+    handleFitToScreen();
+  }, [minBoundX, maxBoundX, minBoundY, maxBoundY, fitRequested, handleFitToScreen]);
 
   // Mouse wheel zoom centered under cursor
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
@@ -1184,9 +1188,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
   const handleExpandAll = () => {
     setCollapsedNodeIds(new Set());
     setSelectedNodeId(null);
-    setTimeout(() => {
-      handleFitToScreen();
-    }, 80);
+    setFitRequested((prev) => prev + 1);
   };
 
   const handleCollapseAll = () => {
@@ -1200,9 +1202,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     traverse(chartData);
     setCollapsedNodeIds(allIds);
     setSelectedNodeId(null);
-    setTimeout(() => {
-      handleFitToScreen();
-    }, 80);
+    setFitRequested((prev) => prev + 1);
   };
 
   // Advanced contextual collapse / expand handlers
@@ -1578,7 +1578,10 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 {/* B. Mode Switches */}
                 <div className={`flex items-center gap-2 self-end md:self-auto ${floatingPanelBg} p-1 border rounded-xl shadow-sm`}>
                   <button
-                    onClick={() => setConfig(prev => ({ ...prev, layout: prev.layout === 'vertical' ? 'horizontal' : 'vertical' }))}
+                    onClick={() => {
+                      setConfig(prev => ({ ...prev, layout: prev.layout === 'vertical' ? 'horizontal' : 'vertical' }));
+                      setFitRequested(prev => prev + 1);
+                    }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${floatingBtnHover}`}
                   >
                     <Grid className="w-3.5 h-3.5" />
