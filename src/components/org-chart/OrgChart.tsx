@@ -105,6 +105,8 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     }
   };
 
+  const isDarkCanvas = backgroundOption === 'dark' || backgroundOption === 'black';
+
   // Expand / Collapse state (Set of collapsed node IDs)
   const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(new Set());
 
@@ -117,9 +119,23 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
   // Zoom and Pan states
   const [zoomState, setZoomState] = useState({ translateX: 300, translateY: 60, scale: 0.85 });
+  const zoomStateRef = useRef(zoomState);
+  useEffect(() => {
+    zoomStateRef.current = zoomState;
+  }, [zoomState]);
+
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const mouseDownPosRef = useRef({ x: 0, y: 0 });
+  const touchStartRef = useRef<{
+    mode: 'pan' | 'pinch';
+    touch1: { x: number; y: number };
+    touch2?: { x: number; y: number };
+    dist?: number;
+    scale: number;
+    translateX: number;
+    translateY: number;
+  } | null>(null);
   const [isExportingPNG, setIsExportingPNG] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -912,17 +928,19 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const containerW = dimensions.width || 800;
     const containerH = dimensions.height || 600;
 
-    const paddingTop = 75; // Top clearance below floating search/toolbar
-    const paddingBottom = 45; // Clearance above bottom bar
-    const paddingHorizontal = 40;
+    const isMobile = containerW < 640;
+    const paddingTop = isMobile ? 65 : 75; // Top clearance below floating search/toolbar
+    const paddingBottom = isMobile ? 30 : 45; // Clearance above bottom bar
+    const paddingHorizontal = isMobile ? 12 : 40;
 
-    const availW = Math.max(200, containerW - paddingHorizontal * 2);
-    const availH = Math.max(200, containerH - paddingTop - paddingBottom);
+    const availW = Math.max(100, containerW - paddingHorizontal * 2);
+    const availH = Math.max(100, containerH - paddingTop - paddingBottom);
 
     const scaleX = availW / chartWidth;
     const scaleY = availH / chartHeight;
     const fitScale = Math.min(scaleX, scaleY);
-    const nextScale = Math.max(0.12, Math.min(1.0, fitScale));
+    // Allow min scale to go down to 0.02 so large expanded trees fit on small mobile screens
+    const nextScale = Math.max(0.02, Math.min(1.0, fitScale));
 
     const chartCenterX = (minBoundX + maxBoundX) / 2;
     const targetContainerX = containerW / 2;
@@ -995,18 +1013,19 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     const containerW = dimensions.width || 800;
     const containerH = dimensions.height || 600;
 
-    const paddingTop = 75;
-    const paddingBottom = 45;
-    const paddingHorizontal = 40;
+    const isMobile = containerW < 640;
+    const paddingTop = isMobile ? 65 : 75;
+    const paddingBottom = isMobile ? 30 : 45;
+    const paddingHorizontal = isMobile ? 12 : 40;
 
-    const availW = Math.max(200, containerW - paddingHorizontal * 2);
-    const availH = Math.max(200, containerH - paddingTop - paddingBottom);
+    const availW = Math.max(100, containerW - paddingHorizontal * 2);
+    const availH = Math.max(100, containerH - paddingTop - paddingBottom);
 
     const scaleX = availW / hlWidth;
     const scaleY = availH / hlHeight;
     const fitScale = Math.min(scaleX, scaleY);
 
-    const scale = Math.max(0.25, Math.min(1.0, fitScale));
+    const scale = Math.max(0.02, Math.min(1.0, fitScale));
 
     const centerX = (minX + maxX) / 2;
     const targetContainerX = containerW / 2;
@@ -1093,7 +1112,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     // Zoom exactly 10% (1.10x or 1/1.10x) per complete standard mechanical wheel tick
     const tickPower = -ticks;
     const factor = Math.pow(1.10, tickPower);
-    const newScale = Math.max(0.15, Math.min(3, zoomState.scale * factor));
+    const newScale = Math.max(0.02, Math.min(3.5, zoomState.scale * factor));
 
     const dx = mouseX - zoomState.translateX;
     const dy = mouseY - zoomState.translateY;
@@ -1141,32 +1160,122 @@ export const OrgChart: React.FC<OrgChartProps> = ({
     setIsDragging(false);
   };
 
-  // Touch Panning for mobile
-  const handleTouchStart = (e: React.TouchEvent) => {
-    const target = e.target as HTMLElement;
-    if (target.closest('.interactive-control')) return;
-    if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      setIsDragging(true);
-      setDragStart({ x: touch.clientX - zoomState.translateX, y: touch.clientY - zoomState.translateY });
-    }
-  };
+  // Touch Panning and Multi-Touch Pinch Zooming for Mobile Safari / iPhone
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!isDragging) return;
-    if (e.touches.length === 1) {
-      const touch = e.touches[0];
-      setZoomState((prev) => ({
-        ...prev,
-        translateX: touch.clientX - dragStart.x,
-        translateY: touch.clientY - dragStart.y,
-      }));
-    }
-  };
+    const handleTouchStartNative = (e: TouchEvent) => {
+      const target = e.target as HTMLElement;
+      if (target?.closest('.interactive-control')) return;
 
-  const handleTouchEnd = () => {
-    setIsDragging(false);
-  };
+      if (e.touches.length === 1) {
+        const touch = e.touches[0];
+        mouseDownPosRef.current = { x: touch.clientX, y: touch.clientY };
+        setIsDragging(true);
+        touchStartRef.current = {
+          mode: 'pan',
+          touch1: { x: touch.clientX, y: touch.clientY },
+          scale: zoomStateRef.current.scale,
+          translateX: zoomStateRef.current.translateX,
+          translateY: zoomStateRef.current.translateY,
+        };
+      } else if (e.touches.length === 2) {
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        setIsDragging(true);
+        touchStartRef.current = {
+          mode: 'pinch',
+          touch1: { x: t1.clientX, y: t1.clientY },
+          touch2: { x: t2.clientX, y: t2.clientY },
+          dist: Math.max(10, dist),
+          scale: zoomStateRef.current.scale,
+          translateX: zoomStateRef.current.translateX,
+          translateY: zoomStateRef.current.translateY,
+        };
+      }
+    };
+
+    const handleTouchMoveNative = (e: TouchEvent) => {
+      if (!touchStartRef.current) return;
+      if (e.cancelable) {
+        e.preventDefault(); // Crucial for Mobile Safari: stops viewport bounce/scroll from interrupting SVG touch
+      }
+
+      if (e.touches.length === 1 && touchStartRef.current.mode === 'pan') {
+        const touch = e.touches[0];
+        const dx = touch.clientX - touchStartRef.current.touch1.x;
+        const dy = touch.clientY - touchStartRef.current.touch1.y;
+
+        setZoomState({
+          scale: touchStartRef.current.scale,
+          translateX: touchStartRef.current.translateX + dx,
+          translateY: touchStartRef.current.translateY + dy,
+        });
+      } else if (
+        e.touches.length === 2 &&
+        touchStartRef.current.mode === 'pinch' &&
+        touchStartRef.current.dist &&
+        svgRef.current
+      ) {
+        const t1 = e.touches[0];
+        const t2 = e.touches[1];
+        const currentDist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+        const rect = svgRef.current.getBoundingClientRect();
+
+        const centerX = (t1.clientX + t2.clientX) / 2 - rect.left;
+        const centerY = (t1.clientY + t2.clientY) / 2 - rect.top;
+
+        const scaleFactor = currentDist / touchStartRef.current.dist;
+        const targetScale = Math.max(0.02, Math.min(3.5, touchStartRef.current.scale * scaleFactor));
+
+        const dx = centerX - touchStartRef.current.translateX;
+        const dy = centerY - touchStartRef.current.translateY;
+        const scaleRatio = targetScale / touchStartRef.current.scale;
+
+        const startCenterX = (touchStartRef.current.touch1.x + touchStartRef.current.touch2!.x) / 2 - rect.left;
+        const startCenterY = (touchStartRef.current.touch1.y + touchStartRef.current.touch2!.y) / 2 - rect.top;
+        const centerShiftX = centerX - startCenterX;
+        const centerShiftY = centerY - startCenterY;
+
+        setZoomState({
+          scale: targetScale,
+          translateX: centerX - dx * scaleRatio + centerShiftX,
+          translateY: centerY - dy * scaleRatio + centerShiftY,
+        });
+      }
+    };
+
+    const handleTouchEndNative = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        setIsDragging(false);
+        touchStartRef.current = null;
+      } else if (e.touches.length === 1) {
+        const touch = e.touches[0];
+        setIsDragging(true);
+        touchStartRef.current = {
+          mode: 'pan',
+          touch1: { x: touch.clientX, y: touch.clientY },
+          scale: zoomStateRef.current.scale,
+          translateX: zoomStateRef.current.translateX,
+          translateY: zoomStateRef.current.translateY,
+        };
+      }
+    };
+
+    svg.addEventListener('touchstart', handleTouchStartNative, { passive: false });
+    svg.addEventListener('touchmove', handleTouchMoveNative, { passive: false });
+    svg.addEventListener('touchend', handleTouchEndNative, { passive: false });
+    svg.addEventListener('touchcancel', handleTouchEndNative, { passive: false });
+
+    return () => {
+      svg.removeEventListener('touchstart', handleTouchStartNative);
+      svg.removeEventListener('touchmove', handleTouchMoveNative);
+      svg.removeEventListener('touchend', handleTouchEndNative);
+      svg.removeEventListener('touchcancel', handleTouchEndNative);
+    };
+  }, []);
 
   // Dynamic filter search results
   const filteredResults = useMemo(() => {
@@ -1386,11 +1495,11 @@ export const OrgChart: React.FC<OrgChartProps> = ({
 
   // Quick zoom level modifiers
   const handleZoomIn = () => {
-    setZoomState((prev) => ({ ...prev, scale: Math.min(3, prev.scale + 0.1) }));
+    setZoomState((prev) => ({ ...prev, scale: Math.min(3.5, prev.scale * 1.2) }));
   };
 
   const handleZoomOut = () => {
-    setZoomState((prev) => ({ ...prev, scale: Math.max(0.15, prev.scale - 0.1) }));
+    setZoomState((prev) => ({ ...prev, scale: Math.max(0.02, prev.scale / 1.2) }));
   };
 
   // Helper to generate a downloadable SVG
@@ -1524,7 +1633,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         
         {/* Navigation / Floating Controls Over Canvas */}
         {(() => {
-          const isDarkCanvas = backgroundOption === 'dark' || backgroundOption === 'black';
           const floatingPanelBg = isDarkCanvas
             ? 'bg-slate-900/90 border-slate-800 text-slate-200 shadow-md backdrop-blur-sm'
             : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-sm backdrop-blur-sm';
@@ -1832,6 +1940,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
         <svg
           ref={svgRef}
           id="org-chart-svg"
+          style={{ touchAction: 'none' }}
           className={`w-full h-full cursor-grab active:cursor-grabbing outline-none transition-colors duration-300 ${getSvgBackgroundClass()}`}
           onClick={handleCanvasClick}
           onWheel={handleWheel}
@@ -1839,9 +1948,6 @@ export const OrgChart: React.FC<OrgChartProps> = ({
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
         >
           {/* Subtle Background Grid (Sleek Radial Dot Pattern) */}
           <defs>
@@ -1852,11 +1958,14 @@ export const OrgChart: React.FC<OrgChartProps> = ({
           <rect width="100%" height="100%" fill="url(#grid)" />
 
           {/* Interactive Panned and Zoomed View Group */}
-          <motion.g
-            animate={{
-              transform: `translate(${zoomState.translateX}px, ${zoomState.translateY}px) scale(${zoomState.scale})`
+          <g
+            id="chart-viewport-group"
+            transform={`translate(${zoomState.translateX}, ${zoomState.translateY}) scale(${zoomState.scale})`}
+            style={{
+              transform: `translate(${zoomState.translateX}px, ${zoomState.translateY}px) scale(${zoomState.scale})`,
+              transformOrigin: '0px 0px',
+              transition: isDragging ? 'none' : 'transform 250ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
-            transition={isDragging ? { type: 'tween', duration: 0 } : { type: 'spring', stiffness: 140, damping: 22, mass: 1 }}
           >
             
             {/* Draw Link Connection Lines */}
@@ -1926,7 +2035,7 @@ export const OrgChart: React.FC<OrgChartProps> = ({
                 />
               ))}
             </g>
-          </motion.g>
+          </g>
         </svg>
       </div>
 
